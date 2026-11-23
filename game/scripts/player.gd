@@ -1,68 +1,59 @@
 extends CharacterBody3D
-## First-person player: walk / sneak / run (with stamina), mouse and controller
-## look, ping, whisper ping, pebbles (hold to aim, release to throw), stealth
-## and optional dagger combat.
-## Camera feel: sneak crouch, opt-in head bob, landing dip, wall bumps, a
-## little extra FOV at a sprint and a slow roll when the dread is high.
 
 const WALK_SPEED := 3.5
 const SNEAK_SPEED := 1.6
 const RUN_SPEED := 5.5
-const ACCEL := 22.0  ## Ground acceleration: a snappy start.
-const DECEL := 13.0  ## Ground braking with no input: a short slide on stop.
+const ACCEL := 22.0  ## Start quickly so movement responds promptly to input.
+const DECEL := 13.0  ## Keep a little slide after the player releases movement.
 const AIR_ACCEL := 3.0
 const MOUSE_SENS := 0.0025
-const PAD_LOOK_SPEED := 2.6  ## Radians per second at full stick.
-const PAD_LOOK_CURVE := 2.0  ## Stick response curve: fine aim near the centre.
+const PAD_LOOK_SPEED := 2.6  ## Radians per second at full stick deflection.
+const PAD_LOOK_CURVE := 2.0  ## Curve the stick input for finer aim near center.
 const PAD_PITCH_RATIO := 0.75
 const PITCH_LIMIT := 85.0
 const WHISPER_RADIUS := 6.0
 const WHISPER_COOLDOWN := 2.5
-const PING_BUFFER := 0.25  ## A ping pressed this close to the end of the cooldown fires when it ends.
+const PING_BUFFER := 0.25  ## Accept a slightly early ping and fire it when the cooldown ends.
 const THROW_SPEED := 9.0
 const THROW_RANGE := 30.0
-const AIM_SHOW_DELAY := 0.12  ## Hold throw this long to see the arc. A quick tap just throws.
+const AIM_SHOW_DELAY := 0.12  ## Show the arc only on a hold so a quick toss doesn't flash the preview.
 const ARC_DOTS := 30
-const ARC_SUBSTEPS := 3  ## Physics steps between two arc dots.
+const ARC_SUBSTEPS := 3  ## Physics steps between preview dots.
 const FALL_LIMIT := -3.0
-## How far Listeners hear your footsteps. Sneaking is silent.
+## Sneaking silences ordinary steps but not noisy floors.
 const WALK_NOISE := 3.0
 const RUN_NOISE := 9.0
-## Stamina: seconds of full sprint, and seconds to refill from empty.
 const STAMINA_TIME := 4.0
 const STAMINA_REFILL := 5.0
 const STAMINA_REGEN_DELAY := 0.7
-const WINDED_RECOVER := 0.35  ## Out of breath (walk only) until stamina is back to this.
-## Camera feel.
-const SNEAK_DROP := 0.42  ## How much lower the head sits while sneaking.
-const SNEAK_DIP := 0.8  ## Extra spring dip when you start sneaking.
-const BOB_RATE := 2.2  ## Bob phase per metre walked.
+const WINDED_RECOVER := 0.35  ## Stay winded until stamina has recovered enough to avoid toggling in and out on each frame.
+const SNEAK_DROP := 0.42
+const SNEAK_DIP := 0.8
+const BOB_RATE := 2.2  ## Bob phase per meter walked, not per second.
 const BOB_HEIGHT := 0.035
 const BOB_SWAY := 0.025
 const RUN_FOV := 7.0
-const ROLL_MAX := 0.045  ## Radians of camera roll at very high shake.
-const SHAKE_REDUCED := 0.15  ## Shake multiplier with Settings.reduce_shake.
+const ROLL_MAX := 0.045
+const SHAKE_REDUCED := 0.15
 const DIP_STIFF := 140.0
 const DIP_DAMP := 18.0
-const JUMP_VELOCITY := 3.3  ## ~0.55 m apex with the default gravity.
+const JUMP_VELOCITY := 3.3  ## Gives about a 0.55 m jump with default gravity.
 const JUMP_COOLDOWN := 0.6
-const JUMP_NOISE := 5.0  ## Landing from a jump (silent while sneaking).
-const LAND_MIN_SPEED := 4.0  ## Falls slower than this (small steps) make no thud.
-const WALL_DRAG := 0.45  ## Up to this much slower while scraping along a wall.
+const JUMP_NOISE := 5.0
+const LAND_MIN_SPEED := 4.0  ## Ignore small steps so they don't trigger a landing thud.
+const WALL_DRAG := 0.45
 const BUMP_SPEED := 2.0
 const BUMP_COOLDOWN := 0.8
 const SURFACES := ["wood", "gravel", "water"]
 const ARC_COLOR := Color(1.0, 0.8, 0.32, 0.85)
-## Holding your breath: seconds it lasts, seconds to refill, and the gasp when it runs out.
 const BREATH_TIME := 6.0
 const BREATH_REGEN := 4.0
 const GASP_NOISE := 8.0
-## Noisy floors (area group "noise_floor", meta "noise"): footstep radius and sound.
+## Use the noise_floor group for a minimum hearing radius; noise metadata selects the sound.
 const FLOOR_NOISE := 6.0
-## Combat (damage mode only, with a dagger).
 const ATTACK_COOLDOWN := 1.0
-const ATTACK_RANGE := 1.8  ## From the player to the Listener's body surface.
-const ATTACK_CONE := 0.6  ## Cosine of the half-angle in front that a swing covers (~53 deg).
+const ATTACK_RANGE := 1.8  ## Measure reach to the body's surface, not the Listener's center.
+const ATTACK_CONE := 0.6  ## Cosine of the swing's half-angle (about 53 degrees).
 const ATTACK_NOISE := 4.0
 const LISTENER_RADIUS := 0.5
 const VIEWMODEL_REST := Vector3(0.24, -0.22, -0.42)
@@ -76,22 +67,22 @@ const VIEWMODEL_REST_ROT := Vector3(10.0, 12.0, -8.0)
 @onready var ping_sound: AudioStreamPlayer = $PingSound
 @onready var step_sound: AudioStreamPlayer = $StepSound
 
-# --- Read by the UI / other systems ---
+# State shared with the HUD and Listener AI
 var ping_cooldown := 0.0
 var whisper_cooldown := 0.0
 var is_sneaking := false
 var is_running := false
-var noise_radius := 0.0  ## How far Listeners can hear your footsteps right now (0 = silent).
-var stamina := 1.0  ## 0 – 1.
-var is_winded := false  ## Out of stamina: forced to walk until it refills a bit.
-var shake := 0.0  ## Set every frame by the Director (how close the Listeners are).
-var breath := 1.0  ## 0 - 1: how much held breath is left (HUD).
-var holding_breath := false  ## Silent while true (footsteps and floors make no noise).
-var is_hiding := false  ## Inside a hiding spot (group "hiding_spot"): can't move.
-var attack_cooldown := 0.0  ## Seconds until the dagger can swing again (HUD).
-var hide_exposed := false  ## Hiding but found / noisy: Listeners can catch you again.
+var noise_radius := 0.0  ## Zero means the current footsteps are silent to Listeners.
+var stamina := 1.0
+var is_winded := false
+var shake := 0.0  ## Director-controlled dread shake, separate from a short camera kick.
+var breath := 1.0  ## Fraction of held breath left for the HUD.
+var holding_breath := false
+var is_hiding := false  ## Hiding spots freeze movement while the player is inside.
+var attack_cooldown := 0.0
+var hide_exposed := false  ## A player who gives away a hiding spot can be caught there.
 
-var _kick := 0.0  ## Extra shake for a moment (getting caught).
+var _kick := 0.0
 var _step_timer := 0.0
 var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity", 9.8)
 var _pebble_damp: float = ProjectSettings.get_setting("physics/3d/default_linear_damp", 0.1)
@@ -134,7 +125,6 @@ var _swing_tween: Tween
 var _look_pending := Vector2.ZERO
 
 
-## Sets up sounds, the throw arc, the dagger, and listens for game events.
 func _ready() -> void:
 	if ping_sound.stream == null:
 		ping_sound.stream = Sfx.stream("ping")
@@ -150,7 +140,7 @@ func _ready() -> void:
 	_apply_settings()
 
 
-## Settings apply live (also while paused, so the FOV slider previews).
+## Apply settings while paused so the FOV slider previews immediately.
 func _apply_settings() -> void:
 	var fov: float = Settings.fov
 	camera.fov = fov
@@ -160,7 +150,6 @@ func _apply_settings() -> void:
 		_run_on = false
 
 
-## Mouse look.
 func _unhandled_input(event: InputEvent) -> void:
 	if Game.state != Game.State.PLAYING or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		return
@@ -173,19 +162,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		dy = -dy
 	var dx: float = motion.relative.x * sens
 	if float(Settings.mouse_smoothing) > 0.0:
-		# Save it up; _apply_smoothed_look() eases it in over a few frames.
+		# Queue the mouse movement so smoothing can spread it over later frames.
 		_look_pending += Vector2(-dx, -dy)
 		return
 	rotate_y(-dx)
 	_pitch(-dy)
 
 
-## Settings.mouse_smoothing: eases the queued mouse look in over a few frames.
 func _apply_smoothed_look(delta: float) -> void:
 	if _look_pending == Vector2.ZERO:
 		return
 	var smooth := clampf(float(Settings.mouse_smoothing), 0.0, 1.0)
-	# How much of the saved-up look to use this frame (more smoothing = less).
 	var k := 1.0
 	if smooth > 0.0:
 		var speed := lerpf(60.0, 8.0, smooth)
@@ -199,7 +186,6 @@ func _apply_smoothed_look(delta: float) -> void:
 	_pitch(step.y)
 
 
-## Every frame: controller look, smoothed mouse look and the camera feel.
 func _process(delta: float) -> void:
 	if Game.state == Game.State.PLAYING and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_controller_look(delta)
@@ -209,19 +195,16 @@ func _process(delta: float) -> void:
 	_update_camera(delta)
 
 
-## Every physics step: input, movement, noise, footsteps and actions.
 func _physics_process(delta: float) -> void:
 	Echo.set_player_position(global_position)
-	# A gap in physics frames means the tree was paused.
+	# A gap in physics frames tells us the game just resumed.
 	var frame := Engine.get_physics_frames()
 	var resumed := frame - _last_frame > 1
 	_last_frame = frame
-	# Don't simulate on the title screen or while caught.
 	if Game.state != Game.State.PLAYING:
 		_stop_while_not_playing()
 		return
-	# Swallow presses on the first tick after starting / resuming, so the
-	# click that locked the mouse doesn't also ping.
+	# Ignore the first action tick so the click that locks the mouse doesn't also ping.
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	var can_act := captured and not resumed and not _act_blocked
 	_act_blocked = not captured
@@ -254,13 +237,11 @@ func _physics_process(delta: float) -> void:
 	_update_noise_radius(moving)
 	_footsteps(delta, moving)
 	_actions(delta, can_act)
-	# Fell into the chasm or out of the level.
 	if global_position.y < FALL_LIMIT:
 		Game.player_fell.emit()
 		respawn(Game.checkpoint_position, Game.checkpoint_yaw)
 
 
-## On the title screen or while caught: stand still and drop any action.
 func _stop_while_not_playing() -> void:
 	velocity = Vector3.ZERO
 	_act_blocked = true
@@ -271,7 +252,6 @@ func _stop_while_not_playing() -> void:
 	noise_radius = 0.0
 
 
-## Challenge "one_pebble": you can never carry more than one pebble.
 func _enforce_one_pebble() -> void:
 	if Echo.challenge() != "one_pebble":
 		return
@@ -282,7 +262,6 @@ func _enforce_one_pebble() -> void:
 	Game.pebbles_changed.emit(Game.pebbles)
 
 
-## How far Listeners can hear your footsteps right now.
 func _update_noise_radius(moving: bool) -> void:
 	if not moving or is_sneaking or holding_breath:
 		noise_radius = 0.0
@@ -291,8 +270,7 @@ func _update_noise_radius(moving: bool) -> void:
 	else:
 		noise_radius = WALK_NOISE
 
-	# Noisy floors (puddles, bones, planks): loud under a walk, half as loud
-	# when sneaking.
+	# Puddles, bones, and planks still make noise when sneaking, but with half the radius.
 	_floor_kind = ""
 	if moving and not holding_breath:
 		_floor_kind = _noise_floor_kind()
@@ -306,13 +284,12 @@ func _update_noise_radius(moving: bool) -> void:
 
 # ---------------------------------------------------------------- Look
 
-## Tilts the head up or down, never past PITCH_LIMIT.
 func _pitch(amount: float) -> void:
 	var limit := deg_to_rad(PITCH_LIMIT)
 	head.rotation.x = clampf(head.rotation.x + amount, -limit, limit)
 
 
-## Right stick, with a response curve so small tilts give fine aim.
+## Curve the stick response so small tilts allow fine aim.
 func _controller_look(delta: float) -> void:
 	var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 	var mag := look.length()
@@ -329,7 +306,6 @@ func _controller_look(delta: float) -> void:
 	_pitch(-dy)
 
 
-## Turns the body and head to face point p.
 func look_toward(p: Vector3) -> void:
 	var to := p - head.global_position
 	if to.length() < 0.01:
@@ -343,7 +319,6 @@ func look_toward(p: Vector3) -> void:
 
 # ---------------------------------------------------------------- Movement
 
-## Sneak / run, as hold or toggle (Settings), plus stamina limits.
 func _update_modes(can_act: bool, has_input: bool, delta: float) -> void:
 	var was_sneaking := is_sneaking
 	if Settings.toggle_sneak:
@@ -360,7 +335,7 @@ func _update_modes(can_act: bool, has_input: bool, delta: float) -> void:
 			_run_idle = 0.0
 			if _run_on and Settings.toggle_sneak:
 				_sneak_on = false
-		# A toggled sprint ends when you stop moving.
+		# End a toggled sprint when the player stops; don't carry it into the next move.
 		if has_input:
 			_run_moved = true
 			_run_idle = 0.0
@@ -371,8 +346,6 @@ func _update_modes(can_act: bool, has_input: bool, delta: float) -> void:
 	else:
 		_run_on = Input.is_action_pressed("run")
 	is_sneaking = _sneak_on
-	# Running needs: run on, not sneaking, moving, not out of breath,
-	# on the floor and not holding your breath.
 	is_running = false
 	if _run_on and not is_sneaking and has_input:
 		if not is_winded and is_on_floor() and not holding_breath:
@@ -381,7 +354,6 @@ func _update_modes(can_act: bool, has_input: bool, delta: float) -> void:
 		_dip_vel += SNEAK_DIP * _motion_scale()
 
 
-## Speeds up / slows down toward the wanted speed, applies gravity and moves.
 func _move(input: Vector2, has_input: bool, delta: float) -> void:
 	var speed := WALK_SPEED
 	if is_sneaking:
@@ -415,8 +387,7 @@ func _move(input: Vector2, has_input: bool, delta: float) -> void:
 	_wall_contact(wish, flat, delta)
 
 
-## Scraping along a wall slows you (so corners read in the dark); walking
-## into one bumps: a thud, a tiny camera nudge and a flash of floor glow.
+## Wall drag, a thud, and a short flash help the player feel out corners in the dark.
 func _wall_contact(wish: Vector3, pre: Vector3, delta: float) -> void:
 	_bump_cooldown = maxf(_bump_cooldown - delta, 0.0)
 	var target := 1.0
@@ -431,14 +402,13 @@ func _wall_contact(wish: Vector3, pre: Vector3, delta: float) -> void:
 			var impact := -pre.dot(n)
 			if impact > BUMP_SPEED and _bump_cooldown <= 0.0:
 				_bump(impact)
-	# Slow down fast, recover slowly.
+	# Make contact felt immediately but ease the drag away instead of snapping back to speed.
 	var rate := 3.0
 	if target < _wall_slow:
 		rate = 12.0
 	_wall_slow = move_toward(_wall_slow, target, rate * delta)
 
 
-## Walked into a wall: a thud and a small camera knock.
 func _bump(impact: float) -> void:
 	_bump_cooldown = BUMP_COOLDOWN
 	var t := clampf((impact - BUMP_SPEED) / (RUN_SPEED - BUMP_SPEED), 0.0, 1.0)
@@ -449,7 +419,6 @@ func _bump(impact: float) -> void:
 	Echo.step()
 
 
-## Jump up (with a small camera dip).
 func _jump() -> void:
 	_jump_cooldown = JUMP_COOLDOWN
 	_jumped = true
@@ -458,7 +427,6 @@ func _jump() -> void:
 	_dip_vel += 0.45 * _motion_scale()
 
 
-## Landed: a thud and a camera dip, bigger for longer falls.
 func _on_landed(fall_speed: float) -> void:
 	var from_jump := _jumped
 	_jumped = false
@@ -477,7 +445,6 @@ func _on_landed(fall_speed: float) -> void:
 	Echo.step()
 
 
-## Sprinting uses stamina; it refills after a short pause. At 0 you're winded.
 func _update_stamina(delta: float, sprinting: bool, has_input: bool) -> void:
 	var sprint_time := STAMINA_TIME
 	var refill_time := STAMINA_REFILL
@@ -506,7 +473,6 @@ func _update_stamina(delta: float, sprinting: bool, has_input: bool) -> void:
 	if stamina >= WINDED_RECOVER:
 		is_winded = false
 		return
-	# Heavy breathing while out of breath, easing off as you recover.
 	_breath_timer -= delta
 	if _breath_timer <= 0.0:
 		_breath_timer = 0.8
@@ -515,7 +481,6 @@ func _update_stamina(delta: float, sprinting: bool, has_input: bool) -> void:
 		Sfx.play("pant", volume, &"Cave", randf_range(0.95, 1.05))
 
 
-## Plays a footstep every so often while moving (and makes noise for Listeners).
 func _footsteps(delta: float, moving: bool) -> void:
 	if not moving:
 		_step_timer = 0.0
@@ -534,14 +499,13 @@ func _footsteps(delta: float, moving: bool) -> void:
 		Echo.make_noise(global_position, noise_radius)
 	if holding_breath:
 		return
-	# Noisy floor: an extra splash / crunch / creak.
+	# Noisy areas add their own sound on top of the footstep.
 	var floor_sound := _floor_sound(_floor_kind)
 	if floor_sound != "":
 		var floor_volume := -4.0
 		if is_sneaking:
 			floor_volume = -14.0
 		Sfx.play(floor_sound, floor_volume, &"Cave", randf_range(0.9, 1.1))
-	# The step itself sounds different on wood, gravel and water.
 	var surface := _surface()
 	var sound := "step"
 	if surface in SURFACES:
@@ -557,7 +521,6 @@ func _footsteps(delta: float, moving: bool) -> void:
 	step_sound.play()
 
 
-## The extra sound a noisy floor makes ("" = none).
 func _floor_sound(kind: String) -> String:
 	match kind:
 		"puddle":
@@ -569,7 +532,7 @@ func _floor_sound(kind: String) -> String:
 	return ""
 
 
-## Floor type under the player, from the level's "surface" areas ("" = stone).
+## The surface group selects the step sample; an untagged floor sounds like stone.
 func _surface() -> String:
 	var areas: Array[Node] = get_tree().get_nodes_in_group("surface")
 	for node in areas:
@@ -581,7 +544,6 @@ func _surface() -> String:
 
 # ---------------------------------------------------------------- Actions
 
-## Dagger, ping, whisper and throw buttons.
 func _actions(delta: float, can_act: bool) -> void:
 	attack_cooldown = maxf(attack_cooldown - delta, 0.0)
 	_update_viewmodel()
@@ -608,12 +570,11 @@ func _actions(delta: float, can_act: bool) -> void:
 	_update_aim(delta)
 
 
-## The main ping: a loud echo that lights up the cave (and Listeners hear it).
 func try_ping() -> void:
 	if ping_cooldown > 0.0 or Echo.challenge() == "no_ping":
 		return
 	if is_hiding:
-		hide_exposed = true  # a loud call gives you away
+		hide_exposed = true  # A loud ping gives away a hiding spot.
 	_nudge += 0.012 * _motion_scale()
 	_dip_vel += 0.3 * _motion_scale()
 	ping_cooldown = Game.ping_cooldown
@@ -624,7 +585,7 @@ func try_ping() -> void:
 	Game.add_stat("pings")
 
 
-## A small echo nothing can hear. Safe, but it barely shows anything.
+## Whispering shows less of the cave but doesn't alert Listeners.
 func try_whisper() -> void:
 	if whisper_cooldown > 0.0:
 		return
@@ -634,7 +595,6 @@ func try_whisper() -> void:
 	Game.add_stat("whispers")
 
 
-## Throw pressed: start aiming (or say there are no pebbles left).
 func _begin_aim() -> void:
 	if Game.pebbles <= 0:
 		Game.prompt_requested.emit("pebbles_empty")
@@ -644,7 +604,6 @@ func _begin_aim() -> void:
 	_aim_time = 0.0
 
 
-## While throw is held: show the arc. On release: throw.
 func _update_aim(delta: float) -> void:
 	if not _aiming:
 		return
@@ -657,14 +616,12 @@ func _update_aim(delta: float) -> void:
 		_draw_arc()
 
 
-## Stop aiming and hide the arc.
 func _cancel_aim() -> void:
 	_aiming = false
 	if _arc_root != null:
 		_arc_root.visible = false
 
 
-## Throws a pebble forward (if you have one).
 func throw_pebble() -> void:
 	if pebble_scene == null:
 		return
@@ -679,17 +636,15 @@ func throw_pebble() -> void:
 	Game.add_stat("pebbles_thrown")
 
 
-## The direction you look in.
 func _throw_forward() -> Vector3:
 	return -head.global_basis.z
 
 
-## Where a thrown pebble appears: a little in front of the camera.
 func _throw_origin() -> Vector3:
 	var forward := _throw_forward()
 	var from := camera.global_position
 	var spawn := from + forward * 0.6
-	# Facing a wall: spawn in front of it, not inside it.
+	# Keep the spawn on the camera side of a nearby wall so the pebble doesn't start inside it.
 	var hit := _ray(from, spawn)
 	if not hit.is_empty():
 		var wall: Vector3 = hit["position"]
@@ -697,8 +652,6 @@ func _throw_origin() -> Vector3:
 	return spawn
 
 
-## Where the crosshair is pointing: the first surface in view, or a point
-## THROW_RANGE ahead if there's nothing that close.
 func _throw_target() -> Vector3:
 	var from := camera.global_position
 	var to := from + _throw_forward() * THROW_RANGE
@@ -709,10 +662,8 @@ func _throw_target() -> Vector3:
 	return to
 
 
-## Launch velocity that lands the pebble on the crosshair target. Solves the
-## flight for gravity and linear damping (the same forces _draw_arc steps), so
-## the pebble and the arc both end where you aim. Flight time grows with
-## distance at THROW_SPEED, which gives a low, natural arc.
+## Solve for the launch velocity under gravity and damping so the pebble lands where the crosshair points.
+## Use the same forces in the preview so the arc predicts that throw.
 func _throw_velocity() -> Vector3:
 	var offset := _throw_target() - _throw_origin()
 	var t := clampf(offset.length() / THROW_SPEED, 0.12, 2.5)
@@ -720,15 +671,14 @@ func _throw_velocity() -> Vector3:
 	var k := _pebble_damp
 	if k < 0.001:
 		return offset / t + Vector3.UP * (0.5 * g * t)
-	# With damping k: x(t) = v0 * (1 - e^-kt) / k, plus gravity on y.
+	# With damping k, displacement from launch velocity is v0 * (1 - e^-kt) / k; add gravity on Y.
 	var f := (1.0 - exp(-k * t)) / k
 	var v := offset / f
 	v.y = (offset.y + g * t / k) / f - g / k
 	return v
 
 
-## Dotted gold arc: steps the same gravity and damping the pebble will feel
-## and stops at the first wall or floor it would hit.
+## Stop the preview at the first collision so the arc doesn't suggest a throw through rock.
 func _draw_arc() -> void:
 	_arc_root.visible = true
 	var p := _throw_origin()
@@ -747,16 +697,13 @@ func _draw_arc() -> void:
 		shown = i + 1
 		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(prev, p, 1))
 		if not hit.is_empty():
-			# It would hit something here: show a bigger dot and stop.
 			var hit_pos: Vector3 = hit["position"]
 			dot.position = hit_pos
 			dot.scale = Vector3.ONE * 2.4
 			break
 		dot.position = p
-		# Dots get smaller along the arc.
 		var along := float(i) / float(ARC_DOTS)
 		dot.scale = Vector3.ONE * lerpf(1.0, 0.55, along)
-	# Only show the dots we used.
 	for j in ARC_DOTS:
 		if j < shown:
 			_arc_dots[j].visible = true
@@ -764,7 +711,6 @@ func _draw_arc() -> void:
 			_arc_dots[j].visible = false
 
 
-## Makes the (hidden) dots used to draw the throw arc.
 func _build_arc() -> void:
 	_arc_root = Node3D.new()
 	_arc_root.name = "ThrowArc"
@@ -791,7 +737,7 @@ func _build_arc() -> void:
 
 # ---------------------------------------------------------------- Breath and hiding
 
-## Hold "hold_breath": silent, but only for BREATH_TIME. Running out is a loud gasp.
+## Holding breath silences noise until it runs out and the player gasps.
 func _update_breath(can_act: bool, delta: float) -> void:
 	var want := false
 	if can_act and Input.is_action_pressed("hold_breath"):
@@ -818,7 +764,6 @@ func _update_breath(can_act: bool, delta: float) -> void:
 			_breath_locked = false
 
 
-## "interact" inside a hiding spot hides you; pressed again it lets you out.
 func _update_hiding(can_act: bool) -> void:
 	if not can_act:
 		return
@@ -836,7 +781,7 @@ func _update_hiding(can_act: bool) -> void:
 	if spot == null:
 		return
 	_hide_return = global_position
-	# The spot's origin sits 1 m above the alcove floor.
+	# Offset the hiding spot origin down to the alcove floor.
 	global_position = spot.global_position - Vector3.UP * 1.0
 	velocity = Vector3.ZERO
 	rotation.y = deg_to_rad(float(spot.get_meta("yaw", 0.0)))
@@ -850,11 +795,10 @@ func _update_hiding(can_act: bool) -> void:
 	Sfx.play("click", -12.0, &"Cave", 0.8)
 
 
-## The first time you stand in a hiding spot, explain how to hide.
 func _maybe_show_hide_hint() -> void:
 	if is_hiding or _hide_hinted:
 		return
-	# Only check every 6th physics frame (it's a little expensive).
+	# Check overlap every sixth physics frame to limit the cost.
 	if Engine.get_physics_frames() % 6 != 0:
 		return
 	if _find_hiding_spot() == null:
@@ -863,7 +807,6 @@ func _maybe_show_hide_hint() -> void:
 	Game.show_subtitle("A crevice. Press interact to hide in it. Again to come out.")
 
 
-## The hiding spot you are standing in (or null).
 func _find_hiding_spot() -> Area3D:
 	var areas: Array[Node] = get_tree().get_nodes_in_group("hiding_spot")
 	for node in areas:
@@ -873,7 +816,6 @@ func _find_hiding_spot() -> Area3D:
 	return null
 
 
-## Floor kind under the player from the level's "noise_floor" areas ("" = quiet).
 func _noise_floor_kind() -> String:
 	if not is_on_floor():
 		return ""
@@ -885,12 +827,10 @@ func _noise_floor_kind() -> String:
 	return ""
 
 
-## Hidden and not found: Listeners can't see or catch you.
 func is_hidden() -> bool:
 	return is_hiding and not hide_exposed
 
 
-## Still, sneaking, holding your breath or hidden: a Listener passing is a near miss.
 func is_quiet() -> bool:
 	if is_hidden() or holding_breath or is_sneaking:
 		return true
@@ -898,13 +838,11 @@ func is_quiet() -> bool:
 	return flat_speed < 0.5
 
 
-## A Listener found you in your hiding spot.
 func expose_hidden() -> void:
 	if is_hiding:
 		hide_exposed = true
 
 
-## A heavy thud nearby: a small camera kick.
 func thump(strength: float) -> void:
 	_nudge += 0.02 * strength * _motion_scale()
 	_dip_vel += 0.6 * strength * _motion_scale()
@@ -912,7 +850,7 @@ func thump(strength: float) -> void:
 
 # ---------------------------------------------------------------- Respawn / caught
 
-## Called by main.gd. yaw sets the facing (and levels the head); NAN keeps it.
+## Restore the saved yaw and level the head. NAN leaves the current view alone.
 func respawn(pos: Vector3, yaw: float = NAN) -> void:
 	global_position = pos
 	velocity = Vector3.ZERO
@@ -941,14 +879,12 @@ func respawn(pos: Vector3, yaw: float = NAN) -> void:
 		head.rotation.x = 0.0
 
 
-## Hurt by a Listener (damage mode): a jolt and a rumble.
 func _on_damaged(amount: int, _from: Vector3) -> void:
 	_kick = maxf(_kick, 0.012 * amount)
 	_nudge += 0.02 * amount * _motion_scale()
 	Settings.vibrate(0.4, 0.3 + 0.15 * amount, 0.25)
 
 
-## Caught: snap to face the thing that got you.
 func _on_caught() -> void:
 	_kick = 0.08
 	_cancel_aim()
@@ -958,21 +894,18 @@ func _on_caught() -> void:
 
 # ---------------------------------------------------------------- Camera
 
-## Camera knocks are smaller with the "reduce shake" setting.
 func _motion_scale() -> float:
 	if Settings.reduce_shake:
 		return 0.4
 	return 1.0
 
 
-## A smooth-follow amount for this frame: higher `speed` catches up faster.
 func _smooth(speed: float, dt: float) -> float:
 	return 1.0 - exp(-speed * dt)
 
 
-## Every frame: shake, head height, bob, roll and FOV.
 func _update_camera(delta: float) -> void:
-	var dt := minf(delta, 0.05)  # don't jump after a long frame
+	var dt := minf(delta, 0.05)  # Cap delta so a long frame doesn't jerk the camera.
 	var raw_shake := _update_shake(delta)
 	var flat_speed := Vector2(velocity.x, velocity.z).length()
 	_update_head_position(dt, flat_speed)
@@ -980,8 +913,7 @@ func _update_camera(delta: float) -> void:
 	_update_fov(dt, flat_speed)
 
 
-## Random camera jitter from the dread and from getting hit.
-## Returns the shake strength (before "reduce shake") for the roll.
+## Return shake before the extra jitter reduction. Reduced-shake mode disables roll separately.
 func _update_shake(delta: float) -> float:
 	_kick = maxf(_kick - delta * 0.15, 0.0)
 	var raw: float = (shake + _kick) * Settings.shake_scale()
@@ -993,20 +925,17 @@ func _update_shake(delta: float) -> float:
 	return raw
 
 
-## Head height: lower while sneaking, a springy dip on landings and bumps,
-## and the optional head bob.
 func _update_head_position(dt: float, flat_speed: float) -> void:
 	var stand := _stand_height
 	if is_sneaking or is_hiding:
 		stand = _stand_height - SNEAK_DROP
 	_head_h = lerpf(_head_h, stand, _smooth(8.0, dt))
 
-	# The dip is a spring: it is pulled back to 0 and slowed down by damping.
+	# Use a damped spring so the camera settles after landings and bumps.
 	var spring_force := -DIP_STIFF * _dip - DIP_DAMP * _dip_vel
 	_dip_vel += spring_force * dt
 	_dip = clampf(_dip + _dip_vel * dt, -0.1, 0.3)
 
-	# Head bob (only with the setting on).
 	var bob_target := 0.0
 	if Settings.head_bob and is_on_floor() and Game.state == Game.State.PLAYING:
 		bob_target = clampf(flat_speed / WALK_SPEED, 0.0, 1.5)
@@ -1017,7 +946,6 @@ func _update_head_position(dt: float, flat_speed: float) -> void:
 	head.position = Vector3(bob_x, _head_h + bob_y - _dip, 0.0)
 
 
-## Bump nudge (pitch) and a slow uneasy roll when the shake is high.
 func _update_camera_tilt(dt: float, raw_shake: float) -> void:
 	_nudge = lerpf(_nudge, 0.0, _smooth(9.0, dt))
 	camera.rotation.x = _nudge
@@ -1025,14 +953,13 @@ func _update_camera_tilt(dt: float, raw_shake: float) -> void:
 	if not Settings.reduce_shake:
 		_roll_time += dt
 		var amount := clampf((raw_shake - 0.006) / 0.03, 0.0, 1.0) * ROLL_MAX
-		# Two slow waves mixed together, so the roll doesn't look regular.
+		# Mix two slow waves so the roll doesn't repeat visibly.
 		var wave_a := sin(_roll_time * 1.7) * 0.7
 		var wave_b := sin(_roll_time * 4.3 + 1.0) * 0.3
 		roll = amount * (wave_a + wave_b)
 	camera.rotation.z = lerpf(camera.rotation.z, roll, _smooth(5.0, dt))
 
 
-## FOV from the settings, a little wider at a sprint.
 func _update_fov(dt: float, flat_speed: float) -> void:
 	var run_t := 0.0
 	if is_running:
@@ -1044,12 +971,10 @@ func _update_fov(dt: float, flat_speed: float) -> void:
 
 # ---------------------------------------------------------------- Dagger (damage mode)
 
-## True if you have the dagger and damage mode is on.
 func can_attack() -> bool:
 	return Game.has_dagger and Game.damage_enabled()
 
 
-## Swing the dagger: hits the nearest Listener in a short cone in front.
 func try_attack() -> void:
 	if not can_attack() or attack_cooldown > 0.0 or is_hiding:
 		return
@@ -1070,7 +995,6 @@ func try_attack() -> void:
 	Settings.vibrate(0.3, 0.5, 0.15)
 
 
-## The closest living Listener in front of you and in reach (or null).
 func _attack_target() -> Node3D:
 	var forward := -camera.global_basis.z
 	forward.y = 0.0
@@ -1086,15 +1010,15 @@ func _attack_target() -> Node3D:
 			continue
 		var to := l.global_position - global_position
 		if absf(to.y) > 2.0:
-			continue  # on another floor
+			continue
 		to.y = 0.0
 		var d := to.length()
 		if d > ATTACK_RANGE + LISTENER_RADIUS:
-			continue  # too far
+			continue
 		if d > 0.6:
 			var facing := forward.dot(to / d)
 			if facing < ATTACK_CONE:
-				continue  # not in front of you
+				continue
 		if not _can_reach(l):
 			continue
 		if d < best_d:
@@ -1103,7 +1027,7 @@ func _attack_target() -> Node3D:
 	return best
 
 
-## True if nothing solid (world geometry only) is between your eyes and the Listener.
+## Test only world geometry so other hitboxes don't block the strike.
 func _can_reach(l: Node3D) -> bool:
 	var eye := camera.global_position
 	var target := l.global_position + Vector3.UP * 1.2
@@ -1113,13 +1037,12 @@ func _can_reach(l: Node3D) -> bool:
 	return hit.is_empty()
 
 
-## Casts a ray against the world (layer 1). Empty if it hit nothing.
+## Use the world layer so raycasts find solid geometry, not triggers.
 func _ray(from: Vector3, to: Vector3) -> Dictionary:
 	var query := PhysicsRayQueryParameters3D.create(from, to, 1)
 	return get_world_3d().direct_space_state.intersect_ray(query)
 
 
-## First-person dagger, lower right of the view.
 func _build_viewmodel() -> void:
 	var blade := DaggerModel.make_material(DaggerModel.STEEL, 0.55)
 	var grip := DaggerModel.make_material(DaggerModel.GRIP, 0.6)
@@ -1131,13 +1054,11 @@ func _build_viewmodel() -> void:
 	_viewmodel.visible = false
 
 
-## Shows the dagger only when you can use it.
 func _update_viewmodel() -> void:
 	if _viewmodel != null:
 		_viewmodel.visible = can_attack() and not is_hiding
 
 
-## The dagger swing animation.
 func _swing() -> void:
 	if _viewmodel == null:
 		return
@@ -1147,19 +1068,17 @@ func _swing() -> void:
 	_viewmodel.rotation_degrees = VIEWMODEL_REST_ROT
 	_swing_tween = create_tween()
 
-	# Step 1 (0.08 s): wind up, pulling back and up.
+	# Pull back first to give the stabbing motion a visible wind-up.
 	var windup_pos := VIEWMODEL_REST + Vector3(0.06, 0.06, 0.1)
 	_swing_tween.tween_property(_viewmodel, "position", windup_pos, 0.08)
 	_swing_tween.parallel().tween_property(_viewmodel, "rotation_degrees", Vector3(25.0, 25.0, -20.0), 0.08)
 
-	# Step 2 (0.1 s): stab forward and across.
 	var stab_pos := VIEWMODEL_REST + Vector3(-0.14, 0.04, -0.28)
 	var stab: PropertyTweener = _swing_tween.tween_property(_viewmodel, "position", stab_pos, 0.1)
 	stab.set_trans(Tween.TRANS_QUAD)
 	stab.set_ease(Tween.EASE_OUT)
 	_swing_tween.parallel().tween_property(_viewmodel, "rotation_degrees", Vector3(-10.0, -10.0, 15.0), 0.1)
 
-	# Step 3 (0.3 s): back to rest.
 	var back: PropertyTweener = _swing_tween.tween_property(_viewmodel, "position", VIEWMODEL_REST, 0.3)
 	back.set_trans(Tween.TRANS_SINE)
 	_swing_tween.parallel().tween_property(_viewmodel, "rotation_degrees", VIEWMODEL_REST_ROT, 0.3)

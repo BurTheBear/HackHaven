@@ -1,27 +1,24 @@
 extends Control
-## Accessibility overlays: red sound-direction arcs when a Listener heard you,
-## and directional sound captions above the subtitles.
+## Use directional cues for players who can't rely on sound alone.
 
 const Style = preload("res://scripts/ui_style.gd")
 const ARC_LIFE := 2.0
-const ARC_WIDTH := 0.7  ## Radians (~40 degrees).
+const ARC_WIDTH := 0.7
 const CAP_LIFE := 2.5
 const CAP_MAX := 3
 const NEAR := 6.0
 const FAR := 30.0
 
 var player: Node3D
-var _arcs: Array[Dictionary] = []  ## pos: Vector3, age: float, near: float
-var _caps: Array[Dictionary] = []  ## text: String, pos: Vector3, age: float
+var _arcs: Array[Dictionary] = []  ## Each alert arc tracks a world position, age, and normalized proximity.
+var _caps: Array[Dictionary] = []  ## Keep each caption's world position so it can stay directional as the view turns.
 
 
-## Covers the whole screen and never blocks the mouse.
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
-## Called by ui.gd: remembers the player and listens to game signals.
 func setup(p: Node3D) -> void:
 	player = p
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -33,21 +30,18 @@ func setup(p: Node3D) -> void:
 		Game.state_changed.connect(_on_state)
 
 
-## Back on the title screen: forget everything on screen.
 func _on_state(s: int) -> void:
 	if s == Game.State.TITLE:
 		_arcs.clear()
 		_caps.clear()
 
 
-## A Listener heard something at `pos`: add a red arc pointing at it.
 func _on_alert(pos: Vector3) -> void:
 	if not Settings.sound_indicator:
 		return
 	var distance := 10.0
 	if player != null:
 		distance = player.global_position.distance_to(pos)
-	# 1.0 when closer than NEAR, 0.0 when further than FAR.
 	var near := 1.0 - (distance - NEAR) / (FAR - NEAR)
 	near = clampf(near, 0.0, 1.0)
 	_arcs.append({"pos": pos, "age": 0.0, "near": near})
@@ -55,7 +49,7 @@ func _on_alert(pos: Vector3) -> void:
 		_arcs.pop_front()
 
 
-## A sound caption: refresh it if it is already shown, otherwise add it.
+## Refresh an existing caption rather than stacking a duplicate.
 func _on_caption(text: String, pos: Vector3) -> void:
 	if not Settings.captions:
 		return
@@ -69,8 +63,7 @@ func _on_caption(text: String, pos: Vector3) -> void:
 		_caps.pop_front()
 
 
-## Angle of a world point relative to where the camera looks: 0 ahead,
-## positive to the left, +-PI behind. Returns 0 with no camera.
+## Relative bearing: 0 is ahead, positive is left, and +/- PI is behind.
 func _rel_angle(pos: Vector3) -> float:
 	var cam: Camera3D = get_viewport().get_camera_3d()
 	if cam == null:
@@ -84,7 +77,6 @@ func _rel_angle(pos: Vector3) -> float:
 	return fwd.normalized().signed_angle_to(to.normalized(), Vector3.UP)
 
 
-## Ages every arc and caption, drops the old ones, then redraws.
 func _process(delta: float) -> void:
 	for a in _arcs:
 		a["age"] = float(a["age"]) + delta
@@ -95,7 +87,6 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
-## Removes every entry whose "age" has reached `max_age` (keeps the order).
 func _remove_old(list: Array[Dictionary], max_age: float) -> void:
 	var i := list.size() - 1
 	while i >= 0:
@@ -105,19 +96,17 @@ func _remove_old(list: Array[Dictionary], max_age: float) -> void:
 		i -= 1
 
 
-## An arrow character pointing toward a relative angle.
 func _arrow_for(a: float) -> String:
 	var deg := absf(rad_to_deg(a))
 	if deg < 30.0:
-		return "↑"  # Ahead.
+		return "↑"
 	if deg > 150.0:
-		return "↓"  # Behind.
+		return "↓"
 	if a > 0.0:
-		return "←"  # Left.
-	return "→"  # Right.
+		return "←"
+	return "→"
 
 
-## Caption text scale for the subtitle size setting (small / normal / large).
 func _caption_scale() -> float:
 	var setting := clampi(Settings.subtitle_size, 0, 2)
 	if setting == 0:
@@ -132,7 +121,6 @@ func _draw() -> void:
 	_draw_captions()
 
 
-## Red arcs on a ring around the screen centre, pointing at each sound.
 func _draw_arcs() -> void:
 	var centre := size * 0.5
 	var radius := minf(size.x, size.y) * 0.42
@@ -140,10 +128,9 @@ func _draw_arcs() -> void:
 		var age: float = a["age"]
 		var near: float = a["near"]
 		var fade := 1.0 - age / ARC_LIFE
-		# Brief swell right after the alert.
 		var pulse := 1.0 + 0.5 * maxf(0.0, 1.0 - age / 0.3)
 		var rel := _rel_angle(a["pos"])
-		# Up on screen is straight ahead.
+		# Map zero bearing to the top of the screen.
 		var mid := -PI * 0.5 - rel
 		var width := (6.0 + 10.0 * near) * pulse
 		var alpha := (0.45 + 0.5 * near) * fade * pulse
@@ -156,7 +143,6 @@ func _draw_arcs() -> void:
 		draw_arc(centre, radius, mid - quarter, mid + quarter, 12, inner_col, width * 0.4, true)
 
 
-## Caption boxes stacked upward from near the bottom, newest at the bottom.
 func _draw_captions() -> void:
 	var font: Font = ThemeDB.fallback_font
 	var fsize := int(round(18.0 * _caption_scale()))
@@ -164,7 +150,6 @@ func _draw_captions() -> void:
 	for i in range(_caps.size() - 1, -1, -1):
 		var c: Dictionary = _caps[i]
 		var age: float = c["age"]
-		# Fully visible until the last half second.
 		var alpha := clampf((CAP_LIFE - age) / 0.5, 0.0, 1.0)
 		var arrow := _arrow_for(_rel_angle(c["pos"]))
 		var line := str(c["text"]) + " " + arrow

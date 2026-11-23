@@ -1,5 +1,4 @@
 extends SceneTree
-## loads menus UI and game in disposable proj
 func _initialize() -> void:
 	call_deferred("run")
 
@@ -17,7 +16,7 @@ func run() -> void:
 		current_scene = scene
 		for i in 12: await process_frame
 		var ui = scene.get_node("UI")
-		# A headless display cannot capture the pointer; skip only its auto-pause.
+		# Headless cannot lock the pointer, so skip the UI's auto-pause check.
 		ui.set_process(false)
 		paused = false
 		game.start()

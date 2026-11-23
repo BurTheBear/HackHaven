@@ -1,6 +1,5 @@
 extends Control
-## Credits: a slow roll. Full screen with a Back button from the main menu, or
-## `embedded` (no background, no button) in a column of the end screen.
+## Use the same credits roll full-screen or embedded in the end screen without a background or Back button.
 
 signal closed
 
@@ -84,7 +83,6 @@ var _back: Button
 var _offset := 0.0
 
 
-## Builds the scrolling text (and the background and Back button when not embedded).
 func _ready() -> void:
 	Style.full_rect(self)
 	if embedded:
@@ -101,7 +99,6 @@ func _ready() -> void:
 	_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_clip.anchor_bottom = 1.0
 	if embedded:
-		# Fill the whole column.
 		_clip.anchor_left = 0.0
 		_clip.anchor_right = 1.0
 		_clip.offset_left = 0.0
@@ -109,7 +106,6 @@ func _ready() -> void:
 		_clip.offset_top = 0.0
 		_clip.offset_bottom = 0.0
 	else:
-		# A centered strip, 760 px wide.
 		_clip.anchor_left = 0.5
 		_clip.anchor_right = 0.5
 		_clip.offset_left = -380.0
@@ -153,7 +149,6 @@ func _ready() -> void:
 		visible = false
 
 
-## Shows the credits from the start.
 func open() -> void:
 	visible = true
 	_offset = 0.0
@@ -161,14 +156,12 @@ func open() -> void:
 		_back.grab_focus()
 
 
-## Hides the credits.
 func close() -> void:
 	Sfx.play("ui_back", -6.0)
 	visible = false
 	closed.emit()
 
 
-## Scrolls the text up, and starts again once it has all gone past.
 func _process(delta: float) -> void:
 	if not visible or _clip == null:
 		return
@@ -178,7 +171,6 @@ func _process(delta: float) -> void:
 		_offset = 0.0
 
 
-## Esc / pause closes the full-screen credits.
 func _unhandled_input(event: InputEvent) -> void:
 	if embedded or not visible:
 		return

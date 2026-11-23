@@ -12,7 +12,6 @@ rig.animation_data_clear();mesh.animation_data_clear()
 for p in rig.pose.bones:
  p.rotation_mode='XYZ';p.rotation_euler=(0,0,0);p.location=(0,0,0);p.scale=(1,1,1)
 rig.scale=(.72,)*3;rig.name='Listener_Jumpscare_Rig';mesh.name='Listener_Jumpscare_Mesh'
-# Facial shape keys follow the existing sculpture and the head bone.
 basis=mesh.shape_key_add(name='Basis');scream=mesh.shape_key_add(name='Scream');flare=mesh.shape_key_add(name='Hearing_Crown_Flare')
 gid=mesh.vertex_groups['head'].index
 for i,v in enumerate(mesh.data.vertices):
@@ -30,10 +29,9 @@ for i,v in enumerate(mesh.data.vertices):
   flare.data[i].co.y=y-.11*w
   flare.data[i].co.z=z+.06*w
 s.frame_start=1;s.frame_end=96;s.render.fps=24
-# Pose beats: no camera cut conceals the actual approach. A still hold precedes
-# a delayed eight-frame attack; different hands arrive on different frames.
+# Keep the camera continuous so the delayed approach isn't hidden by a cut.
 beats=[
- # frame, forward, crouch, head tilt, head turn, neck bend, arm L, arm R, scream, flare
+ # Columns: frame, forward, crouch, head tilt, head turn, neck bend, left arm, right arm, scream, flare.
  (1,0,0,-.03,.02,.035,0,0,0,0),
  (20,.01,0,.015,-.02,.015,.01,-.01,0,.04),
  (31,.025,-.015,-.08,.13,.04,0,0,0,.12),
@@ -55,8 +53,7 @@ rig.animation_data_create();rig.animation_data.action=bpy.data.actions.new('Jump
 for f,forward,z,tilt,turn,neck,al,ar,sc,fl in beats:
  p=rig.pose.bones
  for b in p:b.rotation_euler=(0,0,0);b.location=(0,0,0);b.scale=(1,1,1)
- # Root local Y is vertical in the bone frame: move root with a world-space
- # offset converted through its rest basis so forward means Blender -Y.
+ # Convert the offset through the root's rest basis so forward stays Blender -Y, not bone-local Y.
  world_offset=Vector((.035*sin(f*.5) if f>51 else 0,-forward,z))
  p['root'].location=rig.data.bones['root'].matrix_local.to_3x3().inverted()@world_offset
  p['chest'].rotation_euler=(.035 if f<44 else -.10,0,.025*sin(f*.15))
@@ -71,8 +68,7 @@ for f,forward,z,tilt,turn,neck,al,ar,sc,fl in beats:
  if f>=47:
   p['thigh.L'].rotation_euler[0]=-.22;p['shin.L'].rotation_euler[0]=.28;p['thigh.R'].rotation_euler[0]=.16
  p['chest'].scale=(1+.025*sc,1+.07*sc,1+.015*sc)
- # Solve each reaching chain in armature space. This keeps the claws beside
- # the face instead of letting local-axis rotations cross the wrists.
+ # Solve the reaches in armature space so the claws stay beside the face instead of crossing.
  bpy.context.view_layer.update()
  for side,sign in [('L',-1),('R',1)]:
   reach=max(0,min(1,(f-(47 if side=='L' else 49))/7))
@@ -86,8 +82,7 @@ for f,forward,z,tilt,turn,neck,al,ar,sc,fl in beats:
  for b in p:
   b.keyframe_insert('location',frame=f,group=b.name);b.keyframe_insert('rotation_euler',frame=f,group=b.name);b.keyframe_insert('scale',frame=f,group=b.name)
  scream.value=sc;scream.keyframe_insert('value',frame=f);flare.value=fl;flare.keyframe_insert('value',frame=f)
-# Use linear attack interpolation to avoid Bezier slowing the hit. Bézier
-# anticipation retains the organic drift before it.
+# Use linear interpolation so the strike doesn't ease down before impact. Keep Bezier easing for the buildup.
 def curves(action):
  for layer in action.layers:
   for strip in layer.strips:
@@ -98,14 +93,14 @@ for action in [rig.animation_data.action,mesh.data.shape_keys.animation_data.act
   for k in curve.keyframe_points:
    if 47<=k.co.x<=60:k.interpolation='LINEAR'
    else:k.handle_left_type='AUTO_CLAMPED';k.handle_right_type='AUTO_CLAMPED'
-# Export synchronized rig and morph tracks with one shared NLA name.
+# Give the rig and morph tracks one NLA name so their exported actions stay in sync.
 for target in [rig,mesh.data.shape_keys]:
  action=target.animation_data.action
  track=target.animation_data.nla_tracks.new();track.name='Jumpscare_Caught';track.strips.new('Jumpscare_Caught',1,action)
  target.animation_data.action=None
 bpy.ops.object.select_all(action='DESELECT');mesh.select_set(True);rig.select_set(True);bpy.context.view_layer.objects.active=rig
 bpy.ops.export_scene.gltf(filepath=O+'/Listener_Jumpscare.glb',export_format='GLB',use_selection=True,export_animations=True,export_animation_mode='NLA_TRACKS',export_nla_strips=True,export_skins=True,export_morph=True,export_frame_range=True)
-# Set and dressing: a real corridor with beams and foreground occlusion.
+# Let corridor beams pass in front of the creature to give the approach depth.
 def mat(name,color,rough=.8):
  m=bpy.data.materials.new(name);m.diffuse_color=(*color,1);m.use_nodes=True;p=m.node_tree.nodes.get('Principled BSDF');p.inputs['Base Color'].default_value=(*color,1);p.inputs['Roughness'].default_value=rough;return m
 stone=mat('Wet charcoal stone',(.018,.028,.032));wood=mat('Blackened timber',(.028,.019,.012));dark=mat('Absolute darkness',(.001,.001,.001))
@@ -120,12 +115,12 @@ box('Low ceiling',(0,1,3.2),(4.5,20,.3),stone)
 for y in [1.4,4.2,7]:
  for x in [-1.67,1.67]:box('Timber upright',(x,y,1.48),(.18,.18,3),wood)
  box('Crossbeam',(0,y,2.92),(3.5,.2,.22),wood)
-# Chunks disappear into black. The character is framed by purposeful negative space.
+# Keep the background dark so the silhouette reads without extra detail.
 random.seed(81)
 for i in range(32):
  x=random.choice([-1,1])*random.uniform(1.35,1.8);y=random.uniform(-3,8)
  bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1,radius=random.uniform(.08,.27),location=(x,y,.05));o=bpy.context.object;o.scale=(1.5,1,.7);o.data.materials.append(stone)
-# Camera at human eye level, entirely continuous until the blackout.
+# Use an unbroken eye-height shot until the blackout.
 camdata=bpy.data.cameras.new('Player POV');cam=bpy.data.objects.new('Player POV',camdata);s.collection.objects.link(cam);s.camera=cam
 camdata.lens=35;camdata.sensor_width=36;camdata.clip_start=.04;camdata.clip_end=100
 base=Vector((0,-6,1.63))
@@ -143,7 +138,7 @@ for f in [1,20,31,38,44,47,49,51,54,56,58,60,62,64,67,70,74,78,96]:
   cam.rotation_euler.z+=.018*sin(f*1.4)
  cam.keyframe_insert('location',frame=f);cam.keyframe_insert('rotation_euler',frame=f)
  camdata.lens=35 if f<49 else (32 if f<54 else 29);camdata.keyframe_insert('lens',frame=f)
-# Pulsing red reveal on the creature only, leaving its material intact.
+# Put the pulse on the preview lighting so the creature's material stays intact.
 for m in mesh.data.materials:
  nt=m.node_tree;n=nt.nodes;l=nt.links;p=n.get('Principled BSDF')
  noise=n.new('ShaderNodeTexNoise');noise.inputs['Scale'].default_value=85;noise.inputs['Detail'].default_value=3
@@ -161,7 +156,7 @@ for f,power in [(1,8),(29,12),(38,22),(44,3),(49,6),(52,30),(54,95),(59,60),(78,
  key.data.energy=power*.55;key.data.keyframe_insert('energy',frame=f)
  rimlight.data.energy=power*1.8;rimlight.data.keyframe_insert('energy',frame=f)
  face.data.energy=power*.55 if f>=52 else 0;face.data.keyframe_insert('energy',frame=f)
-# Hide geometry after the hit. A black frame is an authored edit, not a flash.
+# End on a black frame rather than a flash.
 for o in list(s.objects):
  if o.type=='MESH':
   o.hide_render=False;o.keyframe_insert('hide_render',frame=78);o.hide_render=True;o.keyframe_insert('hide_render',frame=79)
@@ -174,7 +169,6 @@ s.render.use_motion_blur=True;s.render.motion_blur_shutter=.25
 prefs=bpy.context.preferences.addons['cycles'].preferences;prefs.compute_device_type='METAL';prefs.get_devices()
 for device in prefs.devices:device.use=device.type=='METAL'
 s.cycles.device='GPU'
-# Timeline provides clearly named edit beats.
 for f,label in [(1,'LISTEN • no attack yet'),(31,'IT HEARS YOU'),(44,'COIL'),(49,'LUNGE'),(57,'CONTACT'),(79,'BLACKOUT')]:s.timeline_markers.new(label,frame=f)
 s.frame_set(38)
 for screen in bpy.data.screens:

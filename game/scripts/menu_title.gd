@@ -1,8 +1,5 @@
 extends Control
-## Main menu, drawn over the dark start room. A silent echo leaves the camera
-## every few seconds so the cave flickers in behind the chalk-white menu, and
-## each item brightens as the ring passes it. Now and then a faint red
-## Listener drifts past behind the text.
+## Use silent menu echoes to show the cave without alerting Listeners.
 
 signal begin_pressed
 signal continue_pressed
@@ -12,7 +9,7 @@ signal quit_pressed
 
 const Style = preload("res://scripts/ui_style.gd")
 const PING_EVERY := 4.5
-const RING_TIME := 1.5  ## Seconds for the 2D ring to reach the screen corners.
+const RING_TIME := 1.5
 const TEAM := "Shreyansh Nikam · Elias Chen · Atharv"
 
 var active := false
@@ -24,13 +21,12 @@ var _items: Array[Button] = []
 var _continue: Button
 var _hard: Button
 var _chal: Button
-## Challenge modes in the order the CHALLENGE item cycles through them.
 const CHALLENGES := ["", "no_ping", "one_pebble", "darkness"]
 var _quit: Button
 var _best: Label
 var _ring_age := 99.0
 var _ping_timer := 1.2
-## Small rings next to a focused item: each is {"pos": Vector2, "age": float}.
+## Hover ripples track their screen position and age independently of the cave echo.
 var _hover_rings: Array = []
 var _ghost_timer := 12.0
 var _ghost_t := -1.0
@@ -41,7 +37,6 @@ var _breath: AudioStreamPlayer
 var _last_focus: Control
 
 
-## Builds the title, the menu items, the footer texts and the ambience players.
 func _ready() -> void:
 	Style.full_rect(self)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -98,7 +93,7 @@ func _ready() -> void:
 	_chal = _add_item(list, "", _cycle_challenge)
 	_chal.add_theme_font_size_override("font_size", 20)
 	_quit = _add_item(list, "quit", _emit_quit)
-	# There is no "quit" in a browser tab.
+	# Hide Quit on the web because the game can't close the browser tab.
 	if OS.has_feature("web"):
 		_quit.visible = false
 	else:
@@ -140,7 +135,6 @@ func _ready() -> void:
 	refresh()
 
 
-## What each menu item does when chosen.
 func _emit_begin() -> void:
 	begin_pressed.emit()
 
@@ -161,7 +155,6 @@ func _emit_quit() -> void:
 	quit_pressed.emit()
 
 
-## Adds one menu item. `action` is the function to run when it is chosen.
 func _add_item(list: VBoxContainer, text: String, action: Callable) -> Button:
 	var b := Style.chalk_button(text, 30)
 	b.custom_minimum_size = Vector2(0, 46)
@@ -173,14 +166,13 @@ func _add_item(list: VBoxContainer, text: String, action: Callable) -> Button:
 	return b
 
 
-## Re-reads save / best time / hard mode, and fixes the focus chain.
 func refresh() -> void:
 	_continue.visible = Game.has_save()
 	if Settings.hard_mode:
 		_hard.text = "hard mode: ON"
 	else:
 		_hard.text = "hard mode: OFF"
-	# Challenges unlock after the first finished run.
+	# Keep the challenge choices locked until the player finishes a run.
 	var unlocked: bool = (Game.best_time >= 0.0)
 	_chal.visible = unlocked
 	if not unlocked:
@@ -193,7 +185,6 @@ func refresh() -> void:
 	Style.link_focus(_items)
 
 
-## Called when the menu is shown (after the click gate or coming back).
 func activate() -> void:
 	active = true
 	visible = true
@@ -208,11 +199,9 @@ func activate() -> void:
 	focus_first()
 
 
-## Menu gone for good (a run is starting).
 func deactivate() -> void:
 	active = false
 	visible = false
-	# Fade both sounds out together, then stop them.
 	var tw := create_tween()
 	tw.set_parallel(true)
 	tw.tween_property(_drone, "volume_db", -60.0, 1.5)
@@ -220,19 +209,17 @@ func deactivate() -> void:
 	tw.chain().tween_callback(_stop_ambience)
 
 
-## Stops the menu ambience sounds.
 func _stop_ambience() -> void:
 	_drone.stop()
 	_breath.stop()
 
 
-## Click sound, then the item's action.
 func _on_item_pressed(action: Callable) -> void:
 	Sfx.play("ui_click", -6.0)
 	action.call()
 
 
-## Focuses the last focused item, or the first visible one.
+## Restore the last focused item if it's still available; otherwise start at the first visible one.
 func focus_first() -> void:
 	if _last_focus != null:
 		if _last_focus.visible and is_instance_valid(_last_focus):
@@ -244,14 +231,12 @@ func focus_first() -> void:
 			return
 
 
-## HARD MODE item: switches hard mode on / off.
 func _toggle_hard() -> void:
 	Settings.hard_mode = not Settings.hard_mode
 	Settings.save()
 	refresh()
 
 
-## CHALLENGE item: moves to the next challenge mode (wrapping around).
 func _cycle_challenge() -> void:
 	var index: int = CHALLENGES.find(Game.challenge)
 	var next_index: int = index + 1
@@ -261,7 +246,6 @@ func _cycle_challenge() -> void:
 	refresh()
 
 
-## An item got focus: hover sound and a small ring left of its text.
 func _on_item_focus(b: Button) -> void:
 	_last_focus = b
 	if not visible:
@@ -276,14 +260,13 @@ func _on_item_focus(b: Button) -> void:
 	#_hover_rings.append({"pos": ring_pos, "age": 0.0})
 
 
-## Center of a control, in this menu's own coordinates.
 func _local_center(control: Control) -> Vector2:
 	var control_center: Vector2 = control.get_global_rect().get_center()
 	return control_center - get_global_rect().position
 
 
-## How brightly the echo ring lights a point: 1 right on the ring, fading to 0
-## further away. `width` is how wide the bright band is (in pixels).
+## Light text within a band around the echo rather than the whole area inside the ring.
+## Band width is measured in screen pixels.
 func _ring_glow(point: Vector2, width: float) -> float:
 	var center: Vector2 = size * 0.5
 	var distance_from_ring: float = point.distance_to(center) - _ring_radius()
@@ -291,12 +274,10 @@ func _ring_glow(point: Vector2, width: float) -> float:
 	return exp(-(x * x))
 
 
-## How strong the ring still is (1 just after a ping, 0 after 3 seconds).
 func _ring_fade() -> float:
 	return clampf(1.0 - _ring_age / 3.0, 0.0, 1.0)
 
 
-## Every frame: pings, the hover rings, item brightness and the background Listener.
 func _process(delta: float) -> void:
 	if not active:
 		return
@@ -311,7 +292,6 @@ func _process(delta: float) -> void:
 	_fx.queue_redraw()
 
 
-## Ages the small hover rings and removes the old ones (after 0.6 s).
 func _update_hover_rings(delta: float) -> void:
 	var still_alive: Array = []
 	for ring in _hover_rings:
@@ -322,7 +302,6 @@ func _update_hover_rings(delta: float) -> void:
 	_hover_rings = still_alive
 
 
-## Items and the title brighten as the ring sweeps over them.
 func _update_brightness() -> void:
 	var fade: float = _ring_fade()
 	for b in _items:
@@ -337,7 +316,7 @@ func _update_brightness() -> void:
 	_title.modulate = Color(1.0, 1.0, 1.0, 0.45 + 0.55 * title_light)
 
 
-## The Listener behind the text: waits a while, then walks across in 22 s.
+## A faint Listener crossing behind the menu hints at what's in the cave.
 func _update_ghost(delta: float) -> void:
 	if _ghost_t < 0.0:
 		_ghost_timer -= delta
@@ -355,7 +334,6 @@ func _update_ghost(delta: float) -> void:
 			_ghost_timer = randf_range(16.0, 34.0)
 
 
-## A silent echo from the camera, so the cave flickers in behind the menu.
 func _ping() -> void:
 	_ring_age = 0.0
 	var cam := get_viewport().get_camera_3d()
@@ -364,12 +342,10 @@ func _ping() -> void:
 	Sfx.play("ping", -20.0, &"Cave", 0.92)
 
 
-## Current radius of the big 2D ring (it grows over RING_TIME seconds).
 func _ring_radius() -> float:
 	return _ring_age / RING_TIME * size.length() * 0.5
 
 
-## Draws the big ring, the hover rings and the Listener on the effects layer.
 func _draw_fx() -> void:
 	var center: Vector2 = size * 0.5
 	var ring_life: float = RING_TIME * 1.6
@@ -391,11 +367,8 @@ func _draw_fx() -> void:
 		_draw_listener(center)
 
 
-## A thin, hunched, eyeless thing with huge ear-fins. Barely there, and a
-## little clearer when the echo ring passes over it.
 func _draw_listener(_center: Vector2) -> void:
 	var t: float = _ghost_t
-	# Screen x from 0 to 1 (a bit past each edge), left-to-right or right-to-left.
 	var x: float = 0.0
 	if _ghost_dir > 0.0:
 		x = lerpf(-0.1, 1.1, t)
@@ -405,7 +378,7 @@ func _draw_listener(_center: Vector2) -> void:
 	var foot := Vector2(size.x * x, size.y * _ghost_y + h * 0.5)
 	var bob: float = sin(t * 60.0) * h * 0.01
 	var band: float = _ring_glow(foot, 120.0) * _ring_fade()
-	# Fades in and out over the walk, and shows more when the ring passes.
+	# Fade the silhouette at both ends of its walk and let the ring reveal more of it.
 	var alpha: float = (0.035 + 0.16 * band) * sin(t * PI)
 	var col := Color(1.0, 0.23, 0.31, alpha)
 	var lean := 0.18 * _ghost_dir
@@ -413,20 +386,16 @@ func _draw_listener(_center: Vector2) -> void:
 	var neck := hip + Vector2(h * lean, -h * 0.4)
 	var head := neck + Vector2(h * lean * 0.6, -h * 0.07)
 	var step := sin(t * 40.0) * h * 0.06
-	# Legs.
 	draw_line_on(hip, foot + Vector2(-h * 0.06 + step, 0.0), col, h * 0.035)
 	draw_line_on(hip, foot + Vector2(h * 0.06 - step, 0.0), col, h * 0.035)
-	# Hunched torso.
 	var torso := PackedVector2Array([
 		hip + Vector2(-h * 0.07, 0.0), hip + Vector2(h * 0.07, 0.0),
 		neck + Vector2(h * 0.08, h * 0.02), neck + Vector2(-h * 0.05, -h * 0.03),
 	])
 	_fx.draw_colored_polygon(torso, col)
-	# Arms that nearly reach the floor.
 	var sway := sin(t * 33.0) * h * 0.04
 	draw_line_on(neck, neck + Vector2(h * 0.05 + sway, h * 0.55), col, h * 0.025)
 	draw_line_on(neck, neck + Vector2(-h * 0.08 - sway, h * 0.58), col, h * 0.025)
-	# Head and ear-fins.
 	_fx.draw_circle(head, h * 0.05, col)
 	var left_fin := PackedVector2Array([
 		head + Vector2(-h * 0.02, -h * 0.03),
@@ -442,6 +411,5 @@ func _draw_listener(_center: Vector2) -> void:
 	_fx.draw_colored_polygon(right_fin, col)
 
 
-## Draws a smooth line on the effects layer.
 func draw_line_on(a: Vector2, b: Vector2, col: Color, width: float) -> void:
 	_fx.draw_line(a, b, col, width, true)

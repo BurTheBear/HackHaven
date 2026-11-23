@@ -104,7 +104,7 @@ $GODOT_HEAD_INCLUDE
 <script src="$GODOT_URL"></script>
 <script>
 const GODOT_CONFIG = $GODOT_CONFIG;
-// Robust even if a Godot version doesn't replace this placeholder.
+// Check the literal value so an unsubstituted export placeholder defaults to no threads.
 const GODOT_THREADS_ENABLED = String('$GODOT_THREADS_ENABLED') === 'true';
 const engine = new Engine(GODOT_CONFIG);
 

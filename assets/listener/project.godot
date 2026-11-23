@@ -1,4 +1,4 @@
-; Standalone asset review project. Does not modify HackHaven.
+; Open this standalone project to preview the Listener without loading the game.
 config_version=5
 [application]
 config/name="ECHO • The Hollow Choir — Asset Review"

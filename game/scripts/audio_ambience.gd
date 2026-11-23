@@ -1,16 +1,7 @@
 extends Node
-## Ambient sound bed, created by director.gd:
-## - the cave drone (keeps playing, muffled, under the pause menu)
-## - drips at the level's "drip_source" markers
-## - wind from the "exit", audible in the last zone and growing as you approach
-## - a slowly rising Shepard tone in the last zone (or when dread is high)
-## - tape hiss under Mara's voice logs, with the ambience ducked; her last log
-##   cuts off dead and is followed by two seconds of near silence
-## - reverb that changes per zone (tunnels small, the Listening Hall huge)
-## - the Hall's sudden silence (level_event "hall_silence")
-## - birdsong and daylight wind at the ending
+## Layer cave sounds by zone and threat. Keep the drone under pause so the cave stays present.
 
-const WIND_RANGE := 45.0  ## Wind from the exit grows over this many meters.
+const WIND_RANGE := 45.0
 const DRIP_RANGE := 28.0
 const LAST_ZONE_WORDS := ["CLIMB", "FINAL", "SURFACE", "EXIT", "ZONE 4"]
 const HALL_SILENCE := 1.5
@@ -42,11 +33,10 @@ var _won := false
 var _wind_captioned := false
 
 
-## Creates all the sound players and connects to the game's signals.
 func _ready() -> void:
 	_drone = _loop_player(&"Ambience", true)
 	_shepard = _loop_player(&"Ambience", false)
-	_shepard.pitch_scale = 0.6  # one octave every ~13 s: a slow, endless climb
+	_shepard.pitch_scale = 0.6  # Slow the climb to about one octave every 13 seconds.
 	_tape = _loop_player(&"Voice", false)
 	_birds = _loop_player(&"Ambience", true)
 	_day_wind = _loop_player(&"Ambience", true)
@@ -61,11 +51,10 @@ func _ready() -> void:
 	Sfx.set_reverb("drop", 0.05)
 
 
-## The wind player, placed a little above the level's exit.
 func _make_exit_wind() -> void:
 	_wind = AudioStreamPlayer3D.new()
 	_wind.bus = &"Ambience"
-	# Loudness is set by hand from the distance (below); the 3D player only pans.
+	# Use the 3D player for panning only; distance controls volume below.
 	_wind.attenuation_model = AudioStreamPlayer3D.ATTENUATION_DISABLED
 	_wind.volume_db = -80.0
 	add_child(_wind)
@@ -76,7 +65,6 @@ func _make_exit_wind() -> void:
 		_wind.global_position = _exit.global_position + Vector3.UP * 3.0
 
 
-## One drip player at every "drip_source" marker, each with its own timer.
 func _make_drips() -> void:
 	var markers: Array = get_tree().get_nodes_in_group("drip_source")
 	for m in markers:
@@ -93,7 +81,6 @@ func _make_drips() -> void:
 		_drip_wait.append(randf_range(0.5, 4.0))
 
 
-## A silent 2D player on the given bus (optionally kept running while paused).
 func _loop_player(bus: StringName, keep_during_pause: bool) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
 	p.bus = bus
@@ -104,12 +91,11 @@ func _loop_player(bus: StringName, keep_during_pause: bool) -> AudioStreamPlayer
 	return p
 
 
-## True during the Hall's silence or after Mara's last words (no false scares then).
+## Suppress false scares during the Hall silence and after Mara's last log.
 func is_silent() -> bool:
 	return _silence_left > 0.0
 
 
-## Gives every player its sound once the Sfx bank is ready.
 func _assign_streams() -> void:
 	_streams_ready = true
 	_drone.stream = Sfx.stream("drone")
@@ -123,10 +109,9 @@ func _assign_streams() -> void:
 		d.stream = drip
 
 
-## Every frame: update each layer of the ambience.
 func _process(delta: float) -> void:
 	if not _streams_ready:
-		# Sounds are synthesized over the first frames; wait for them, then start.
+		# Wait for the sound bank because it builds over several frames.
 		_waited += delta
 		if Sfx.is_loaded or _waited > 6.0:
 			_assign_streams()
@@ -146,7 +131,6 @@ func _process(delta: float) -> void:
 	_update_ending(delta)
 
 
-## Lowers the whole ambience under voice logs, and cuts it during silences.
 func _update_duck(delta: float) -> void:
 	_silence_left = maxf(_silence_left - delta, 0.0)
 	var want := 0.0
@@ -156,14 +140,13 @@ func _update_duck(delta: float) -> void:
 		want = -11.0
 	var rate := 20.0
 	if want <= -79.0:
-		rate = 400.0  # silence falls like a cut
+		rate = 400.0  # A fast drop makes the silence sound like a cut.
 	elif want < _duck_db:
 		rate = 25.0
 	_duck_db = move_toward(_duck_db, want, rate * delta)
 	Sfx.set_ambience_gain(_duck_db)
 
 
-## The cave drone: louder with dread, fades out after winning.
 func _update_drone(delta: float, playing: bool, dread: float) -> void:
 	if _won:
 		_drone.volume_db = move_toward(_drone.volume_db, -80.0, delta * 15.0)
@@ -176,7 +159,6 @@ func _update_drone(delta: float, playing: bool, dread: float) -> void:
 	_drone.volume_db = move_toward(_drone.volume_db, target_db, delta * 12.0)
 
 
-## Each drip plays now and then (only when the player is close enough).
 func _update_drips(delta: float, playing: bool) -> void:
 	if not playing or _silence_left > 0.0 or player == null:
 		return
@@ -193,12 +175,10 @@ func _update_drips(delta: float, playing: bool) -> void:
 			d.play()
 
 
-## Wind from the exit: louder the closer the player gets.
 func _update_wind(delta: float) -> void:
 	if _exit == null or player == null:
 		return
 	var dist := player.global_position.distance_to(_exit.global_position)
-	# 0 = WIND_RANGE meters or more away, 1 = standing at the exit.
 	var near := clampf(1.0 - dist / WIND_RANGE, 0.0, 1.0)
 	var want := -80.0
 	var should_hear := _last_zone or near > 0.0
@@ -214,16 +194,14 @@ func _update_wind(delta: float) -> void:
 		_wind.stop()
 
 
-## The rising Shepard tone: in the last zone, or when dread is high.
+## High dread can bring in the rising tone before the last zone.
 func _update_shepard(delta: float, playing: bool, dread: float) -> void:
 	var wanted_here := _last_zone or dread > 0.65
 	var active := playing and not _won and wanted_here
 	var want := -80.0
 	if active:
 		if _last_zone:
-			# Slowly climbs from 0 to 1 over 90 seconds in the last zone.
 			_shepard_rise = minf(_shepard_rise + delta / 90.0, 1.0)
-		# High dread (0.65 .. 1.0) adds up to 0.6 on its own.
 		var dread_part := clampf((dread - 0.65) / 0.35, 0.0, 1.0) * 0.6
 		var level := maxf(_shepard_rise, dread_part)
 		want = lerpf(-30.0, -17.0, level)
@@ -234,7 +212,6 @@ func _update_shepard(delta: float, playing: bool, dread: float) -> void:
 		_shepard.stop()
 
 
-## Tape hiss under voice logs; Mara's last log ends in a hard cut.
 func _update_voice(delta: float) -> void:
 	if _voice_left <= 0.0:
 		_tape.volume_db = move_toward(_tape.volume_db, -80.0, delta * 40.0)
@@ -245,7 +222,6 @@ func _update_voice(delta: float) -> void:
 	_tape.volume_db = move_toward(_tape.volume_db, -21.0, delta * 60.0)
 	if _voice_left > 0.0 or not _cut_pending:
 		return
-	# Mara's last log cuts off mid-word: hard stop, then near silence.
 	_cut_pending = false
 	_tape.stop()
 	_tape.volume_db = -80.0
@@ -258,7 +234,7 @@ func _update_voice(delta: float) -> void:
 		Sfx.caption("[the recording cuts off]", player.global_position, 0.0)
 
 
-## After the Hall's silence, caption the breathing that fades back in.
+## Wait for the breathing to become audible before showing its caption.
 func _update_hall(delta: float) -> void:
 	if _hall_breath_in < 0.0:
 		return
@@ -269,7 +245,6 @@ func _update_hall(delta: float) -> void:
 		Sfx.caption("[slow breathing, somewhere ahead]", _hall_listener.global_position, 0.0)
 
 
-## Birdsong and daylight wind fade in after winning.
 func _update_ending(delta: float) -> void:
 	if not _won:
 		return
@@ -277,7 +252,6 @@ func _update_ending(delta: float) -> void:
 	_day_wind.volume_db = move_toward(_day_wind.volume_db, -15.0, delta * 8.0)
 
 
-## New zone: remember if it's the last one and change the reverb.
 func _on_zone(zone_name: String) -> void:
 	var z := zone_name.to_upper()
 	_last_zone = false
@@ -289,7 +263,6 @@ func _on_zone(zone_name: String) -> void:
 	Sfx.set_reverb(preset, 2.5)
 
 
-## Which reverb preset fits a zone name.
 func _preset_for(z: String) -> String:
 	if "HALL" in z:
 		return "hall"
@@ -300,14 +273,12 @@ func _preset_for(z: String) -> String:
 	return "tunnel"
 
 
-## Level events this script cares about.
 func _on_level_event(event_name: String) -> void:
 	if event_name == "hall_silence":
 		_hall_silence()
 
 
-## The Hall entrance scare: drone, drips and breathing all drop out at once.
-## Then, out of the silence, the Hall Listener's breathing fades in.
+## Let the Hall go quiet first so the Listener's breathing stands out as it returns.
 func _hall_silence() -> void:
 	_silence_left = HALL_SILENCE
 	_hall_listener = _nearest_awake_listener()
@@ -322,7 +293,6 @@ func _hall_silence() -> void:
 		Sfx.caption("[sudden silence]", player.global_position, 0.0)
 
 
-## The closest Listener that isn't asleep (or null).
 func _nearest_awake_listener() -> Node3D:
 	if player == null:
 		return null
@@ -340,15 +310,14 @@ func _nearest_awake_listener() -> Node3D:
 	return best
 
 
-## A voice log started: run the tape hiss for about as long as it lasts.
 func _on_voice_log(index: int, text: String) -> void:
-	# Logs play elsewhere; estimate their length from the subtitle text.
+	# Estimate the log length from its subtitle because playback is handled elsewhere.
 	var estimate := 1.5 + text.length() * 0.07
 	_voice_left = clampf(estimate, 3.0, 25.0)
 	if _tape.stream != null and not _tape.playing:
 		var start_at := randf() * 3.0
 		_tape.play(start_at)
-	# The last log (number 8, or one ending mid-word with "-") cuts off hard.
+	# Treat log 8 or a trailing hyphen as a hard cut followed by silence.
 	var t := text.strip_edges()
 	if index == 8 or t.ends_with("-"):
 		_cut_pending = true
@@ -356,7 +325,6 @@ func _on_voice_log(index: int, text: String) -> void:
 		_cut_pending = false
 
 
-## The player won: switch to the outdoor ending sounds.
 func _on_won() -> void:
 	_won = true
 	_voice_left = 0.0

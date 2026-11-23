@@ -15,7 +15,7 @@ for m in ob.data.materials:
 for t in rig.animation_data.nla_tracks:t.mute=False
 rig.select_set(True);bpy.context.view_layer.objects.active=rig
 bpy.ops.export_scene.gltf(filepath=O+'/Listener.glb',export_format='GLB',use_selection=True,export_animations=True,export_animation_mode='NLA_TRACKS',export_nla_strips=True,export_skins=True)
-# Smaller geometric option preserves the same skeleton, atlas, clips and silhouette.
+# Reduce geometry without changing the silhouette, rig, atlas, or clips.
 bpy.context.view_layer.objects.active=ob
 dec=ob.modifiers.new('Web LOD','DECIMATE');dec.ratio=.48
 bpy.ops.export_scene.gltf(filepath=O+'/Listener_Web.glb',export_format='GLB',use_selection=True,export_apply=True,export_animations=True,export_animation_mode='NLA_TRACKS',export_nla_strips=True,export_skins=True)
@@ -25,7 +25,7 @@ rig.animation_data.action=None
 for p in rig.pose.bones:p.rotation_euler=(0,0,0);p.scale=(1,1,1);p.location=(0,0,0)
 s.cycles.samples=32
 bpy.ops.wm.save_as_mainfile(filepath=O+'/Listener.blend')
-# Echo silhouette image. Presentation shader only, separate from GLB materials.
+# Use a separate shader for the echo preview so it doesn't change the GLB material.
 echo=bpy.data.materials.new('Echo preview red');echo.use_nodes=True;n=echo.node_tree.nodes;n.clear();l=echo.node_tree.links
 out=n.new('ShaderNodeOutputMaterial');em=n.new('ShaderNodeEmission');em.inputs[0].default_value=(1,.025,.055,1)
 layer=n.new('ShaderNodeLayerWeight');r=n.new('ShaderNodeValToRGB');r.color_ramp.elements[0].position=.12;r.color_ramp.elements[0].color=(.015,.015,.015,1);r.color_ramp.elements[1].position=.8;r.color_ramp.elements[1].color=(.85,.85,.85,1)

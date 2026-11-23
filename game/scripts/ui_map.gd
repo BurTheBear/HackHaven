@@ -1,6 +1,5 @@
 extends Control
-## Explored-only map (action "map"): the path you walked, where you pinged,
-## and you. No level geometry. Pauses the tree while open.
+## Draw only player traces and pings so opening the map doesn't reveal unexplored geometry.
 
 const Style = preload("res://scripts/ui_style.gd")
 const SAMPLE_EVERY := 0.5
@@ -12,7 +11,6 @@ const MAX_SCALE := 30.0
 const MIN_SCALE := 2.0
 const MARGIN_M := 4.0
 
-## Kinds of ping marks on the map.
 const KIND_LOUD := 0
 const KIND_WHISPER := 1
 const KIND_PEBBLE := 2
@@ -21,13 +19,13 @@ var player: Node3D
 var is_open := false
 
 var _points: Array[Vector2] = []
-var _pings: Array[Dictionary] = []  ## pos: Vector2, r: float, kind: int (0 loud, 1 whisper, 2 pebble)
+var _pings: Array[Dictionary] = []  ## Each mark stores a map position, radius, and KIND_* value.
 var _timer := 0.0
 var _was_paused := false
 var _tween: Tween
 
 
-## Starts hidden; keeps running while the game is paused.
+## Keep the map processing while it owns the game's pause.
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -38,7 +36,6 @@ func _ready() -> void:
 		Game.state_changed.connect(_on_state)
 
 
-## Called by ui.gd: remembers the player and listens for pings.
 func setup(p: Node3D) -> void:
 	player = p
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -49,7 +46,6 @@ func setup(p: Node3D) -> void:
 		Game.state_changed.connect(_on_state)
 
 
-## Back on the title screen: wipe the map and close it.
 func _on_state(s: int) -> void:
 	if s == Game.State.TITLE:
 		_points.clear()
@@ -59,8 +55,7 @@ func _on_state(s: int) -> void:
 			_close(true)
 
 
-## Remembers where a ping happened. Pings near the player are their own
-## call (loud) or whisper; pings further away came from a pebble.
+## Treat echoes near the player as their own and more distant ones as pebble pings.
 func _on_ping(origin: Vector3, radius: float, loud: bool) -> void:
 	if player == null or Game.state != Game.State.PLAYING:
 		return
@@ -77,12 +72,10 @@ func _on_ping(origin: Vector3, radius: float, loud: bool) -> void:
 		_pings.pop_front()
 
 
-## The player's position seen from above (x, z).
 func _player_flat() -> Vector2:
 	return Vector2(player.global_position.x, player.global_position.z)
 
 
-## Opens / closes on the map key and records the walked path.
 func _process(delta: float) -> void:
 	if player == null:
 		return
@@ -102,7 +95,6 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
-## Adds the player's position to the path if they moved far enough.
 func _record_point() -> void:
 	var here := _player_flat()
 	if not _points.is_empty():
@@ -114,7 +106,7 @@ func _record_point() -> void:
 		_points.pop_front()
 
 
-## While open, swallow gameplay input (but let "map" and "pause" through).
+## Consume gameplay input while reading the map, but let map and pause close it.
 func _input(event: InputEvent) -> void:
 	if not is_open:
 		return
@@ -143,7 +135,6 @@ func _open() -> void:
 	_fade(1.0)
 
 
-## Closes the map. `instant` skips the fade.
 func _close(instant: bool) -> void:
 	is_open = false
 	get_tree().paused = _was_paused
@@ -156,7 +147,6 @@ func _close(instant: bool) -> void:
 		_fade(0.0)
 
 
-## Fades the map to alpha `to` (works while paused).
 func _fade(to: float) -> void:
 	if _tween != null:
 		_tween.kill()
@@ -167,7 +157,6 @@ func _fade(to: float) -> void:
 		_tween.tween_callback(_hide_if_closed)
 
 
-## Called after the fade out finishes.
 func _hide_if_closed() -> void:
 	if not is_open:
 		visible = false
@@ -186,14 +175,12 @@ func _draw() -> void:
 	_draw_labels()
 
 
-## Pixels per metre, chosen so everything seen so far fits on screen.
+## Set the scale from all recorded points so the explored route fits on screen.
 func _map_scale(player_pos: Vector2) -> float:
-	# Collect every point that should fit.
 	var pts: Array[Vector2] = _points.duplicate()
 	for pg in _pings:
 		var pv: Vector2 = pg["pos"]
 		pts.append(pv)
-	# Half-width and half-height (metres) around the player.
 	var half_x := MARGIN_M
 	var half_y := MARGIN_M
 	for v in pts:
@@ -205,7 +192,6 @@ func _map_scale(player_pos: Vector2) -> float:
 	return clampf(result, MIN_SCALE, MAX_SCALE)
 
 
-## Ping marks: a ring plus an expanding ripple. Pebbles are gold.
 func _draw_pings(centre: Vector2, player_pos: Vector2, scale_px: float) -> void:
 	var t := Time.get_ticks_msec() / 1000.0
 	for pg in _pings:
@@ -219,14 +205,13 @@ func _draw_pings(centre: Vector2, player_pos: Vector2, scale_px: float) -> void:
 		elif kind == KIND_PEBBLE:
 			col = Style.GOLD
 			rad = 6.0
-		# Ripple phase 0..1, offset by position so marks don't pulse together.
+		# Offset ripple phases by position so the markers don't pulse in unison.
 		var ph := fposmod(t * 0.5 + pv.x * 0.13 + pv.y * 0.07, 1.0)
 		draw_arc(p, rad * 0.5, 0.0, TAU, 24, Color(col, 0.35), 1.0, true)
 		draw_arc(p, rad * (0.5 + ph), 0.0, TAU, 28, Color(col, 0.28 * (1.0 - ph)), 1.5, true)
 		draw_circle(p, 1.5, Color(col, 0.6))
 
 
-## The walked path, ending at the player.
 func _draw_path(centre: Vector2, player_pos: Vector2, scale_px: float) -> void:
 	if _points.size() <= 1:
 		return
@@ -237,7 +222,7 @@ func _draw_path(centre: Vector2, player_pos: Vector2, scale_px: float) -> void:
 	draw_polyline(line, Color(Style.CYAN, 0.75), 1.5, true)
 
 
-## White arrow for the player (yaw 0 faces -Z, i.e. up the map).
+## Point the arrow up for yaw 0 (-Z).
 func _draw_player_arrow(centre: Vector2) -> void:
 	var yaw: float = player.rotation.y
 	var fwd := Vector2(-sin(yaw), -cos(yaw))
@@ -250,7 +235,6 @@ func _draw_player_arrow(centre: Vector2) -> void:
 	draw_colored_polygon(arrow, Color.WHITE)
 
 
-## Title, north marker, legend and the close hint.
 func _draw_labels() -> void:
 	var font: Font = ThemeDB.fallback_font
 	var sz := size

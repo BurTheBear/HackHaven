@@ -1,15 +1,9 @@
 extends Area3D
-## One trigger script for everything the player walks into: checkpoints,
-## pebble piles, voice logs, control prompts (HINT), zone names, echo crystals
-## and the exit.
-## Pickups build their own glowing shape, so they read by silhouette and not
-## just by color: pebbles = a little cluster of stones that twinkles, logs = a
-## recorder with an antenna that pulses, crystals = a tall prism that spins and
-## bobs, checkpoints = a lantern shard on a stand that lights up for good.
-## Voice logs play when the player presses "interact" inside the area.
-## Nothing depends on order: every trigger only cares about the player entering it.
+## Reuse one trigger script for level events and pickups.
+## Give each pickup a distinct silhouette so players can tell them apart without color.
+## Let players choose when to hear a voice log by requiring interact inside its area.
 
-## DAGGER (added last so the other values never change): a combat pickup.
+## Append new kinds so existing scene values keep their meaning.
 enum Kind { CHECKPOINT, PEBBLES, VOICE_LOG, EXIT, CRYSTAL, HINT, ZONE, JOURNAL, DAGGER }
 
 const GOLD := Color(0.8, 0.627451, 0.2164706)
@@ -20,27 +14,23 @@ const DaggerModel := preload("res://scripts/combat_dagger_model.gd")
 
 @export var kind := Kind.CHECKPOINT
 @export var pebble_amount := 2
-## Echo crystals only: 0 = ping radius, 1 = ping cooldown, 2 = max pebbles.
+## Crystal upgrade IDs: 0 = ping radius, 1 = ping cooldown, 2 = pebble capacity.
 @export var upgrade := 0
 @export var sound: AudioStream
-## Voice logs: the spoken line (the UI shows it via Game.voice_log).
-## HINT without a prompt_id, and other kinds: an optional plain subtitle.
+## Voice log or journal text. A hint without a prompt ID uses it as a subtitle.
 @export_multiline var subtitle := ""
-## Voice logs: the log's number (1..8).
 @export var log_index := 0
-## JOURNAL: the page's number; `subtitle` is its text.
 @export var journal_index := 0
-## HINT: UI prompt to request ("ping", "whisper", "throw", "sneak", "run", "interact", "map").
+## Request an ID from the UI prompt table, such as ping or interact.
 @export var prompt_id := ""
-## ZONE: name the UI shows on entry ("THE VEINS").
 @export var zone_name := ""
-## Optional Game.level_event fired once, on first entry ("hall_silence").
+## Optional level event ID, such as hall_silence. Chase events can repeat.
 @export var event_name := ""
-## CHECKPOINT: facing on respawn, degrees (0 = north/-Z, -90 = east, 90 = west, 180 = south).
+## Respawn facing in degrees: 0 = north (-Z), -90 = east, 90 = west, 180 = south.
 @export var yaw_degrees := 0.0
-## CHECKPOINT: position along the route. An earlier checkpoint never replaces a later one.
+## A lower route order can't replace a later checkpoint.
 @export var route_order := 0
-## Local height of the floor under the trigger; shapes are built standing on it.
+## Offset from the trigger origin to the floor so pickup meshes sit on the ground.
 @export var floor_offset := -1.0
 @export var build_visual := true
 
@@ -61,7 +51,6 @@ var _stone_spots: Array[Vector3] = []
 var _voice: AudioStreamPlayer3D
 
 
-## Connects signals, joins the checkpoint group and builds the shape.
 func _ready() -> void:
 	monitoring = true
 	body_entered.connect(_on_body_entered)
@@ -78,27 +67,23 @@ func _ready() -> void:
 	if kind == Kind.DAGGER:
 		Settings.changed.connect(_sync_combat_pickup)
 		_sync_combat_pickup()
-	# Loaded mid-run (second level): the player may already stand in us.
+	# Check overlap on load because the player can already be inside a second-level trigger.
 	if Game.state == Game.State.PLAYING:
 		_check_overlap()
 
 
-## Combat is optional: hide daggers and allow collection when enabled live.
 func _sync_combat_pickup() -> void:
 	visible = Game.damage_enabled() and not _used
 	if visible and _player_inside and Game.state == Game.State.PLAYING:
 		_activate()
 
 
-## When the run starts, check whether the player is already inside.
 func _on_state_changed(state: int) -> void:
-	# The player spawns inside the first hint / zone areas while on the title
-	# screen, so body_entered is ignored then. Re-check once the run starts.
+	# Starting a run must check overlap again: the title screen ignored the spawn area's body_entered.
 	if state == Game.State.PLAYING and not _overlap_checked:
 		_check_overlap()
 
 
-## Activates this trigger if the player is already standing in it.
 func _check_overlap() -> void:
 	_overlap_checked = true
 	await get_tree().physics_frame
@@ -112,7 +97,6 @@ func _check_overlap() -> void:
 			return
 
 
-## The player walked in.
 func _on_body_entered(body: Node3D) -> void:
 	if not body.is_in_group("player"):
 		return
@@ -121,20 +105,17 @@ func _on_body_entered(body: Node3D) -> void:
 		_activate()
 
 
-## The player walked out.
 func _on_body_exited(body: Node3D) -> void:
 	if body.is_in_group("player"):
 		_player_inside = false
 
 
-## Called when the player is inside this trigger during play.
 func _activate() -> void:
 	if kind == Kind.DAGGER and not Game.damage_enabled():
 		return
 	_send_level_event()
 
 	if kind == Kind.VOICE_LOG:
-		# Played with the interact action while standing here (see _process).
 		Game.prompt_requested.emit("interact")
 		return
 
@@ -166,8 +147,7 @@ func _activate() -> void:
 			_use_journal()
 
 
-## Sends this trigger's level event (once, except chase events, which repeat
-## on every entry because the chase can restart after a catch).
+## Chase events can repeat so returning after a catch can restart the chase.
 func _send_level_event() -> void:
 	if event_name == "":
 		return
@@ -178,16 +158,14 @@ func _send_level_event() -> void:
 	Game.level_event.emit(event_name)
 
 
-## False when this trigger should do nothing right now.
 func _can_use_now() -> bool:
 	if kind == Kind.DAGGER and not Game.damage_enabled():
 		return false
 	if _used:
 		return false
-	# Full hands: leave the pile for later instead of wasting it.
+	# Leave a pile for later if the player can't carry more pebbles.
 	if kind == Kind.PEBBLES and Game.pebbles >= Game.max_pebbles:
 		return false
-	# An earlier checkpoint never replaces a later one.
 	if kind == Kind.CHECKPOINT:
 		var best_order := int(get_parent().get_meta("checkpoint_order", -1))
 		if route_order < best_order:
@@ -195,7 +173,6 @@ func _can_use_now() -> bool:
 	return true
 
 
-## Lights the lantern and saves this spot as the respawn point.
 func _use_checkpoint() -> void:
 	get_parent().set_meta("checkpoint_order", route_order)
 	_lit = true
@@ -205,14 +182,12 @@ func _use_checkpoint() -> void:
 	Game.reach_checkpoint(spot, yaw)
 
 
-## Gives the player the pebbles and hides the pile.
 func _use_pebbles() -> void:
 	_picked_since_checkpoint = true
 	Game.add_pebbles(pebble_amount)
 	hide()
 
 
-## Counts the crystal, applies its upgrade and hides it.
 func _use_crystal() -> void:
 	Game.crystals_found += 1
 	Game.add_stat("crystals")
@@ -221,7 +196,6 @@ func _use_crystal() -> void:
 	hide()
 
 
-## Shows a control prompt, or the plain subtitle when there is no prompt.
 func _use_hint() -> void:
 	if prompt_id != "":
 		Game.prompt_requested.emit(prompt_id)
@@ -229,7 +203,6 @@ func _use_hint() -> void:
 		Game.show_subtitle(subtitle)
 
 
-## Gives the player the dagger and hides it.
 func _use_dagger() -> void:
 	Game.pick_dagger()
 	Sfx.play("dagger_pickup", -6.0)
@@ -240,16 +213,13 @@ func _use_dagger() -> void:
 	hide()
 
 
-## Hands the journal page to the game state and hides it.
 func _use_journal() -> void:
-	# game_state.gd records the page and the stat.
 	if Game.has_signal("journal_page"):
 		Game.emit_signal("journal_page", journal_index, subtitle)
 	Sfx.play("pickup_pebbles", -12.0, &"Master", 1.6)
 	hide()
 
 
-## Plays this voice log and marks it as found.
 func _play_log() -> void:
 	_replay_wait = 1.5
 	_play_sound()
@@ -260,13 +230,12 @@ func _play_log() -> void:
 		Game.add_stat("logs")
 
 
-## A new checkpoint was reached: pickups before it are now kept for good.
+## A new checkpoint makes pickups collected before it permanent for the run.
 func _on_checkpoint_reached() -> void:
 	_picked_since_checkpoint = false
 
 
-## Respawning restores the pebble count from the last checkpoint, so piles
-## picked up after it come back too (otherwise those pebbles are lost forever).
+## Restore piles picked up since the checkpoint so restoring the saved pebble count doesn't lose them.
 func _on_player_caught() -> void:
 	if kind == Kind.PEBBLES and _used and _picked_since_checkpoint:
 		_used = false
@@ -274,7 +243,6 @@ func _on_player_caught() -> void:
 		show()
 
 
-## Plays this trigger's own sound if it has one, otherwise a stock sound.
 func _play_sound() -> void:
 	if sound:
 		if _voice == null:
@@ -298,7 +266,6 @@ func _play_sound() -> void:
 			Sfx.play("click", -6.0)
 
 
-## Every frame: voice logs listen for "interact", and the shape animates.
 func _process(delta: float) -> void:
 	_time += delta
 	if kind == Kind.VOICE_LOG:
@@ -309,7 +276,6 @@ func _process(delta: float) -> void:
 		_animate(delta)
 
 
-## True when the player is standing here and just pressed "interact".
 func _wants_to_play_log() -> bool:
 	if not _player_inside:
 		return false
@@ -320,21 +286,19 @@ func _wants_to_play_log() -> bool:
 	return Input.is_action_just_pressed("interact")
 
 
-# ---------------------------------------------------------------- Visuals
+# Pickup visuals
 
-## Pulses the glow (and spins / bobs some shapes) each frame.
 func _animate(delta: float) -> void:
 	var glow := 1.0
 	var color := _base_color
 	match kind:
 		Kind.VOICE_LOG:
-			# A gentle pulse; slower and dimmer once it's been heard.
 			if _used:
 				glow = 0.45 + 0.1 * sin(_time * 1.4)
 			else:
 				glow = 0.7 + 0.3 * sin(_time * 2.6)
 		Kind.CHECKPOINT:
-			# Dim until reached, then lit for good with a soft shimmer.
+			# Keep a reached checkpoint lit so players can recognize it on a return visit.
 			_flare = maxf(_flare - delta * 1.2, 0.0)
 			if _lit:
 				color = _base_color.lightened(0.3)
@@ -361,24 +325,20 @@ func _animate(delta: float) -> void:
 	_material.albedo_color = Color(red, green, blue, 1.0)
 
 
-## A tiny bright glint hops between the stones of a pile.
 func _twinkle() -> void:
 	if _glint == null or _stone_spots.is_empty():
 		return
 	var phase := _time * 2.1
-	# Which twinkle we're on (goes up by one every full sine wave).
 	var cycle := int(phase / TAU)
-	# A short, sharp flash at the top of each sine wave.
 	var wave := maxf(sin(phase), 0.0)
 	var brightness := pow(wave, 10.0)
 	_glint.visible = brightness > 0.03
-	# Jump three stones along each time, wrapping around the pile.
+	# Skip three positions per flash so the glint jumps around the pile rather than walking it in order.
 	var spot_index := (cycle * 3) % _stone_spots.size()
 	_glint.position = _stone_spots[spot_index]
 	_glint.scale = Vector3.ONE * maxf(brightness, 0.05)
 
 
-## True for the kinds of trigger that get a glowing shape.
 func _has_shape() -> bool:
 	match kind:
 		Kind.PEBBLES, Kind.VOICE_LOG, Kind.CRYSTAL, Kind.CHECKPOINT, Kind.JOURNAL, Kind.DAGGER:
@@ -386,7 +346,6 @@ func _has_shape() -> bool:
 	return false
 
 
-## Builds the glowing shape for this kind of pickup.
 func _build_visual() -> void:
 	if not _has_shape():
 		return
@@ -418,7 +377,6 @@ func _build_visual() -> void:
 			_build_dagger()
 
 
-## Adds one glowing mesh piece to the shape.
 func _part(mesh: Mesh, pos: Vector3, rot_deg: Vector3 = Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
@@ -430,7 +388,6 @@ func _part(mesh: Mesh, pos: Vector3, rot_deg: Vector3 = Vector3.ZERO) -> MeshIns
 	return mi
 
 
-## A low-detail sphere mesh.
 func _sphere(radius: float, height: float) -> SphereMesh:
 	var mesh := SphereMesh.new()
 	mesh.radius = radius
@@ -440,7 +397,6 @@ func _sphere(radius: float, height: float) -> SphereMesh:
 	return mesh
 
 
-## A low-detail cylinder mesh.
 func _cylinder(top: float, bottom: float, height: float) -> CylinderMesh:
 	var mesh := CylinderMesh.new()
 	mesh.top_radius = top
@@ -451,21 +407,18 @@ func _cylinder(top: float, bottom: float, height: float) -> CylinderMesh:
 	return mesh
 
 
-## A box mesh.
 func _box(size: Vector3) -> BoxMesh:
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	return mesh
 
 
-## A prism (wedge) mesh.
 func _prism(size: Vector3) -> PrismMesh:
 	var mesh := PrismMesh.new()
 	mesh.size = size
 	return mesh
 
 
-## A small heap of flattened stones.
 func _build_pebbles() -> void:
 	var spots: Array[Vector3] = [
 		Vector3(0.0, 0.0, 0.0), Vector3(0.17, 0.0, 0.05), Vector3(-0.14, 0.0, 0.1),
@@ -488,19 +441,15 @@ func _build_pebbles() -> void:
 	_visual.add_child(_glint)
 
 
-## A handheld recorder lying on the floor, its antenna sticking up.
 func _build_recorder() -> void:
 	_visual.rotation_degrees = Vector3(0.0, 25.0, 0.0)
 	_part(_box(Vector3(0.28, 0.1, 0.16)), Vector3(0.0, 0.05, 0.0))
-	# Reel window and button on top.
 	_part(_cylinder(0.035, 0.035, 0.02), Vector3(-0.06, 0.11, 0.0))
 	_part(_box(Vector3(0.05, 0.02, 0.04)), Vector3(0.06, 0.11, 0.035))
-	# Antenna: a thin rod leaning out, with a bead on the tip.
 	_part(_cylinder(0.006, 0.01, 0.26), Vector3(0.1, 0.23, -0.05), Vector3(0.0, 0.0, -10.0))
 	_part(_sphere(0.018, 0.036), Vector3(0.1226, 0.358, -0.05))
 
 
-## A tall double-ended prism floating above the floor.
 func _build_crystal() -> void:
 	_visual.position.y = floor_offset + 0.75
 	_part(_prism(Vector3(0.22, 0.55, 0.22)), Vector3(0.0, 0.2, 0.0))
@@ -509,7 +458,6 @@ func _build_crystal() -> void:
 	_part(_prism(Vector3(0.22, 0.3, 0.22)), Vector3(0.0, -0.225, 0.0), Vector3(180.0, 90.0, 0.0))
 
 
-## A shard of the broken lantern held up on a little iron stand.
 func _build_lantern_stand() -> void:
 	_part(_cylinder(0.2, 0.22, 0.05), Vector3(0.0, 0.025, 0.0))
 	_part(_cylinder(0.025, 0.03, 0.85), Vector3(0.0, 0.47, 0.0))
@@ -523,7 +471,6 @@ func _build_lantern_stand() -> void:
 	_part(_prism(Vector3(0.1, 0.2, 0.04)), Vector3(0.06, 1.0, 0.02), Vector3(0.0, 40.0, -25.0))
 
 
-## A torn notebook page lying on the floor, a little tilted, with a bent corner.
 func _build_page() -> void:
 	_base_color = Color(0.9, 0.82, 0.55)
 	_material.albedo_color = _base_color
@@ -531,7 +478,6 @@ func _build_page() -> void:
 	_part(_box(Vector3(0.08, 0.012, 0.08)), Vector3(0.09, 0.05, 0.13), Vector3(0.0, 20.0, 12.0))
 
 
-## A dagger floating just above the floor, blade tilted down, slowly turning.
 func _build_dagger() -> void:
 	_visual.position.y = floor_offset + 0.35
 	var dagger := DaggerModel.build(_material)

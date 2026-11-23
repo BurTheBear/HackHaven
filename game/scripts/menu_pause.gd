@@ -1,8 +1,5 @@
 extends Control
-## Pause menu: Resume / Restart from checkpoint / Settings / Logs / Quit to
-## title, over a darkened game, with the zone, logs found and a controls
-## reminder. Clicking the empty background also resumes (browsers only lock
-## the mouse again on a click). The Logs page re-reads collected voice logs.
+## Let an empty-background click resume play because browsers require a click to lock the mouse again.
 
 signal resume_pressed
 signal restart_pressed
@@ -23,7 +20,6 @@ var _logs_back: Button
 var _logs_button: Button
 
 
-## Builds the pause screen: title, info line, buttons, controls help and the logs page.
 func _ready() -> void:
 	Style.full_rect(self)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -81,7 +77,6 @@ func _ready() -> void:
 	visible = false
 
 
-## What each button does when chosen.
 func _emit_resume() -> void:
 	resume_pressed.emit()
 
@@ -98,7 +93,6 @@ func _emit_quit() -> void:
 	quit_pressed.emit()
 
 
-## Adds one menu button. `action` is the function to run when it is chosen.
 func _add(list: VBoxContainer, text: String, action: Callable) -> Button:
 	var b := Style.chalk_button(text, 26)
 	b.custom_minimum_size = Vector2(0, 42)
@@ -110,19 +104,16 @@ func _add(list: VBoxContainer, text: String, action: Callable) -> Button:
 	return b
 
 
-## Click sound, then the button's action.
 func _on_pressed(action: Callable) -> void:
 	Sfx.play("ui_click", -6.0)
 	action.call()
 
 
-## Hover / focus sound.
 func _on_hover() -> void:
 	if visible:
 		Sfx.play("ui_hover", -12.0)
 
 
-## Shows the pause menu with the current zone and log count.
 func open() -> void:
 	visible = true
 	_main.visible = true
@@ -132,19 +123,16 @@ func open() -> void:
 		zone = "THE HOLLOW"
 	var logs_count: int = Game.logs_found.size()
 	_info.text = "%s     ·     Logs %d / %d" % [zone.to_upper(), logs_count, total_logs]
-	# Nothing to read yet: the LOGS button is greyed out.
 	var nothing_found: bool = Game.logs_found.is_empty() and Game.journal_found.is_empty()
 	_logs_button.disabled = nothing_found
 	_controls.text = _controls_text()
 	_buttons[0].grab_focus()
 
 
-## Hides the pause menu.
 func close() -> void:
 	visible = false
 
 
-## The two lines of control reminders at the bottom.
 func _controls_text() -> String:
 	var move_keys: String = "[WASD]"
 	if Style.using_pad:
@@ -167,9 +155,8 @@ func _controls_text() -> String:
 	return line1 + "\n" + line2 + "\n\nClick anywhere to resume"
 
 
-# ---------------------------------------------------------------- Logs
+# Collected logs and journals
 
-## Builds the (hidden) page that lists found logs and journal pages.
 func _build_logs_page() -> void:
 	_logs_page = Style.full_rect(Control.new())
 	_logs_page.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -205,7 +192,6 @@ func _build_logs_page() -> void:
 	_logs_page.visible = false
 
 
-## Fills the logs page with every found log and journal page, then shows it.
 func show_logs() -> void:
 	for child in _logs_list.get_children():
 		child.queue_free()
@@ -237,7 +223,7 @@ func show_logs() -> void:
 	_logs_back.grab_focus()
 
 
-## Text of one voice log. Saved games may store the index as a number or a string.
+## Accept either a number or a string as the log index for saved games.
 func _log_text(index: int) -> String:
 	if Game.log_texts.has(index):
 		return str(Game.log_texts[index])
@@ -247,7 +233,6 @@ func _log_text(index: int) -> String:
 	return "(The recording is too damaged to replay.)"
 
 
-## Back from the logs page to the pause buttons.
 func hide_logs() -> void:
 	Sfx.play("ui_back", -6.0)
 	_logs_page.visible = false
@@ -255,7 +240,7 @@ func hide_logs() -> void:
 	_logs_button.grab_focus()
 
 
-## Esc / B: back out of the logs page. Returns true if it handled it.
+## Return whether the logs page handled Back so the pause menu doesn't also close.
 func back() -> bool:
 	if _logs_page.visible:
 		hide_logs()

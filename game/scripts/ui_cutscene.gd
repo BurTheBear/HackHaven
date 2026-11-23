@@ -1,7 +1,5 @@
 extends Node
-## In-engine cutscenes: letterbox, subtitles, hold-to-skip, own camera.
-## The player's own camera is rewritten every frame by player.gd, so shots that
-## move the camera use a dedicated Camera3D owned by this node.
+## Use a separate camera because player.gd updates the gameplay camera every frame.
 
 signal finished(cutscene_name: String)
 
@@ -39,7 +37,6 @@ var _locked_by_state := false
 var _sub_tween: Tween
 
 
-## Called by main.gd: builds the letterbox bars, subtitle, skip hint and camera.
 func setup(player: Node3D, ui: Node) -> void:
 	_player = player
 	_ui = ui
@@ -101,7 +98,6 @@ func setup(player: Node3D, ui: Node) -> void:
 	set_process_input(false)
 
 
-## Makes one black letterbox bar (top or bottom), starting at zero height.
 func _make_bar(top: bool) -> ColorRect:
 	var bar := ColorRect.new()
 	bar.color = Color.BLACK
@@ -124,7 +120,6 @@ func _make_bar(top: bool) -> ColorRect:
 	return bar
 
 
-## Draws the hold-to-skip progress ring.
 func _draw_ring() -> void:
 	var c := Vector2(15.0, 15.0)
 	_ring.draw_arc(c, 11.0, 0.0, TAU, 32, Color(1, 1, 1, 0.25), 2.0)
@@ -133,9 +128,7 @@ func _draw_ring() -> void:
 		_ring.draw_arc(c, 11.0, -PI * 0.5, -PI * 0.5 + TAU * frac, 32, Color(1, 1, 1, 0.95), 3.0)
 
 
-# ------------------------------------------------------------------ Frame loop
 
-## Tracks whether any key / mouse button / pad button is being held (to skip).
 func _input(event: InputEvent) -> void:
 	if not playing:
 		return
@@ -161,7 +154,6 @@ func _input(event: InputEvent) -> void:
 		_held = false
 
 
-## Per-frame: skip-hold progress, overlay fade and the cutscene camera.
 func _process(delta: float) -> void:
 	if not playing:
 		return
@@ -177,7 +169,6 @@ func _process(delta: float) -> void:
 		_update_camera()
 
 
-## Moves the cutscene camera to cam_pos / angles / fov, with shake.
 func _update_camera() -> void:
 	var angles := Vector3(cam_pitch, cam_yaw, cam_roll)
 	var rotation_basis := Basis.from_euler(angles, EULER_ORDER_YXZ)
@@ -190,7 +181,6 @@ func _update_camera() -> void:
 	_cam.v_offset = randf_range(-s, s)
 
 
-## Skips the rest of the cutscene: stops every running animation.
 func _do_skip() -> void:
 	_skip = true
 	for t in _tweens:
@@ -204,16 +194,14 @@ func _do_skip() -> void:
 	_ring.queue_redraw()
 
 
-# ------------------------------------------------------------------ Helpers
 
-## Creates a tween that will be stopped if the cutscene is skipped.
+## Register these tweens so skipping can stop them before they change the next shot.
 func _tw() -> Tween:
 	var t := create_tween()
 	_tweens.append(t)
 	return t
 
 
-## Waits `seconds` of game time, returning early when skipped.
 func _wait(seconds: float) -> void:
 	var elapsed := 0.0
 	while elapsed < seconds and not _skip:
@@ -221,21 +209,18 @@ func _wait(seconds: float) -> void:
 		elapsed += get_process_delta_time()
 
 
-## Plays a sound (unless skipping).
 func _sfx(sound: String, volume_db: float = 0.0, pitch: float = 1.0) -> void:
 	if _skip:
 		return
 	Sfx.play(sound, volume_db, &"Master", pitch)
 
 
-## Shows an echo ping at `pos` (unless skipping).
 func _ping(pos: Vector3, radius: float) -> void:
 	if _skip:
 		return
 	Echo.emit_ping(pos, radius, false)
 
 
-## Types a subtitle line onto the screen.
 func _say(text: String) -> void:
 	if _skip:
 		return
@@ -247,26 +232,22 @@ func _say(text: String) -> void:
 	_sub_tween.tween_property(_subtitle, "visible_ratio", 1.0, maxf(0.4, text.length() * 0.045))
 
 
-## Hides the subtitle line.
 func _clear_say() -> void:
 	if _sub_tween != null and _sub_tween.is_valid():
 		_sub_tween.kill()
 	_subtitle.visible_ratio = 0.0
 
 
-## Adds one property animation to tween `t` with the given curve.
 func _eased(t: Tween, property: String, value: Variant, seconds: float, trans: Tween.TransitionType, ease_type: Tween.EaseType) -> void:
 	var step := t.tween_property(self, property, value, seconds)
 	step.set_trans(trans)
 	step.set_ease(ease_type)
 
 
-## Adds one property animation that starts and ends gently (sine in-out).
 func _smooth(t: Tween, property: String, value: Variant, seconds: float) -> void:
 	_eased(t, property, value, seconds, Tween.TRANS_SINE, Tween.EASE_IN_OUT)
 
 
-## Slides the black letterbox bars in (open) or out.
 func _bars(open: bool, seconds: float) -> void:
 	var h := 0.0
 	if open:
@@ -285,7 +266,6 @@ func _bars(open: bool, seconds: float) -> void:
 	bottom_step.set_ease(Tween.EASE_IN_OUT)
 
 
-## Fades the full-screen overlay to `to_alpha`.
 func _fade(to_alpha: float, seconds: float) -> void:
 	if _skip:
 		overlay_alpha = to_alpha
@@ -293,7 +273,6 @@ func _fade(to_alpha: float, seconds: float) -> void:
 	_tw().tween_property(self, "overlay_alpha", to_alpha, seconds)
 
 
-## Yaw (x) and pitch (y) for a camera at `from` to look at `to`.
 func _angles_to(from: Vector3, to: Vector3) -> Vector2:
 	var d := to - from
 	var yaw := atan2(-d.x, -d.z)
@@ -301,7 +280,6 @@ func _angles_to(from: Vector3, to: Vector3) -> Vector2:
 	return Vector2(yaw, pitch)
 
 
-## Finds a "cutscene_marker" node by name, or null.
 func _marker(marker_name: String) -> Node3D:
 	for n in get_tree().get_nodes_in_group("cutscene_marker"):
 		if n.name == marker_name and n is Node3D:
@@ -309,7 +287,6 @@ func _marker(marker_name: String) -> Node3D:
 	return null
 
 
-## Common start for every cutscene: resets state and takes control from the player.
 func _begin() -> void:
 	playing = true
 	_skip = false
@@ -324,13 +301,12 @@ func _begin() -> void:
 	set_process(true)
 	set_process_input(true)
 	_prev_state = int(Game.state)
-	# The ending keeps WON (the player is already frozen and other systems check it).
+	# Leave the ending in WON so systems that check it see the run is already over.
 	_locked_by_state = Game.state != Game.State.WON
 	if _locked_by_state:
 		Game.set("state", Game.State.CUTSCENE)
 
 
-## Switches to the cutscene camera, starting where the player camera is.
 func _use_camera() -> void:
 	var pc: Camera3D = _player.get("camera") as Camera3D
 	if pc != null:
@@ -340,7 +316,6 @@ func _use_camera() -> void:
 	_cam.make_current()
 
 
-## Gives the view back to the player camera.
 func _release_camera() -> void:
 	_cam_active = false
 	_cam.h_offset = 0.0
@@ -350,7 +325,7 @@ func _release_camera() -> void:
 		pc.make_current()
 
 
-## restore_control false: leave the state and camera as they are (ending).
+## The ending keeps the cutscene camera and does not hand control back.
 func _end(cutscene_name: String, restore_control: bool) -> void:
 	_clear_say()
 	_bars(false, 0.6)
@@ -383,16 +358,14 @@ func _end(cutscene_name: String, restore_control: bool) -> void:
 	finished.emit(cutscene_name)
 
 
-## Shows the skip hint, ring and subtitle (the ending hides them).
 func _prepare_ui_for_run() -> void:
 	_hint.visible = true
 	_ring.visible = true
 	_subtitle.visible = true
 
 
-# ------------------------------------------------------------------ 1. Intro (~20 s)
+# Intro: fall into the cave
 
-## The rope snaps and you fall into the cave.
 func play_intro() -> void:
 	if playing or _player == null:
 		return
@@ -415,7 +388,7 @@ func play_intro() -> void:
 	_bars(true, 0.8)
 	_fade(0.0, 1.5)
 
-	# Pre-fall: a slow walk to the lip, looking down the sinkhole.
+	# Establish the drop at the lip before the rope gives way.
 	if not _skip:
 		var walk := _tw()
 		walk.set_parallel(true)
@@ -436,7 +409,6 @@ func play_intro() -> void:
 	_clear_say()
 	await _wait(0.3)
 
-	# The fall.
 	_fade(0.0, 0.25)
 	shake_amount = 0.02
 	if not _skip:
@@ -448,7 +420,7 @@ func play_intro() -> void:
 		fall.tween_property(self, "shake_amount", 0.07, 1.2)
 	await _wait(1.2)
 
-	# Impact: the lantern smashes.
+	# Break the lantern on impact to explain why the cave stays dark.
 	_sfx("impact")
 	_ping(floor_pos, 4.0)
 	shake_amount = 0.12
@@ -464,7 +436,7 @@ func play_intro() -> void:
 	shake_amount = 0.0
 	cam_fov = 75.0
 
-	# A long dark beat: breathing, a slow heartbeat.
+	# Hold on black and let breathing and heartbeat establish that the player survived.
 	await _wait(0.8)
 	_sfx("pant", -8.0, 0.8)
 	await _wait(1.4)
@@ -473,7 +445,6 @@ func play_intro() -> void:
 	_sfx("exhale", -6.0, 0.85)
 	await _wait(1.0)
 
-	# Slow wake-up on the floor.
 	var floor_eye := Vector3(floor_pos.x, floor_pos.y + 0.3, floor_pos.z)
 	cam_pos = floor_eye
 	cam_yaw = yaw
@@ -495,9 +466,8 @@ func play_intro() -> void:
 	await _end("intro", true)
 
 
-# ------------------------------------------------------------------ 2. Hall reveal (~8 s)
+# Hall reveal
 
-## The camera turns to show the nearest Listener.
 func play_hall_reveal() -> void:
 	if playing or _player == null:
 		return
@@ -538,7 +508,7 @@ func play_hall_reveal() -> void:
 		await _wait(2.4)
 		_ping(focus, 8.0)
 		_sfx("sting", -10.0)
-		# Slow push-in while the echo holds.
+		# Move in slowly while the echo still shows the Listener.
 		if not _skip:
 			var push := _tw()
 			push.set_parallel(true)
@@ -562,7 +532,6 @@ func play_hall_reveal() -> void:
 	await _end("hall_reveal", true)
 
 
-## The Listener nearest to the player, or null if there are none.
 func _closest_listener() -> Node3D:
 	var target: Node3D = null
 	var best := INF
@@ -577,10 +546,9 @@ func _closest_listener() -> Node3D:
 	return target
 
 
-# ------------------------------------------------------------------ 3. Ending (~25 s)
+# Ending: climb into daylight
 
-## Where the ending camera rises to: the ShaftTop marker, else 12 m above
-## the exit, else 12 m above `from_pos`.
+## Use ShaftTop when available; otherwise rise 12 m above the exit or the starting point.
 func _find_shaft_top(from_pos: Vector3) -> Vector3:
 	var shaft := _marker("ShaftTop")
 	if shaft != null:
@@ -592,7 +560,6 @@ func _find_shaft_top(from_pos: Vector3) -> Vector3:
 	return from_pos + Vector3(0.0, 12.0, 0.0)
 
 
-## You climb out into daylight, then something answers from below.
 func play_ending() -> void:
 	if playing or _player == null:
 		return
@@ -608,7 +575,7 @@ func play_ending() -> void:
 	cam_yaw = _player.global_rotation.y
 	cam_pitch = 0.0
 	cam_roll = 0.0
-	# How bright the warm daylight gets (dimmer with flashes turned off).
+	# Dim the daylight peak when flashes are turned off.
 	var warm_peak := 0.95
 	if Settings.no_flash:
 		warm_peak = 0.55
@@ -616,7 +583,6 @@ func play_ending() -> void:
 	overlay_alpha = 0.0
 	_bars(true, 0.9)
 
-	# Rise through the shaft toward the light.
 	_sfx("wind", -6.0)
 	if not _skip:
 		var rise := _tw()
@@ -634,7 +600,7 @@ func play_ending() -> void:
 	shake_amount = 0.0
 	await _wait(0.6)
 
-	# The lip: turn and look back down into the colored cave.
+	# Look back from the lip so the player sees the cave in color before looking up.
 	_fade(0.0, 2.2)
 	if not _skip:
 		var look := _tw()
@@ -645,7 +611,6 @@ func play_ending() -> void:
 	_say("You found your way back.")
 	await _wait(3.6)
 
-	# Then the sky.
 	_sfx("birdsong", -8.0)
 	if not _skip:
 		var sky := _tw()
@@ -656,7 +621,7 @@ func play_ending() -> void:
 	_say("Daylight. Real, ordinary daylight.")
 	await _wait(4.0)
 
-	# The twist: something answers from far below.
+	# Answer from below to leave the danger unresolved even after the escape.
 	_clear_say()
 	_fade(0.0, 0.1)
 	if not _skip:
@@ -675,9 +640,8 @@ func play_ending() -> void:
 	await _end("ending", false)
 
 
-# ------------------------------------------------------------------ 4. Level 2 intro (~12 s)
+# Level 2 intro
 
-## The camera sinks down into level 2.
 func play_level2_intro() -> void:
 	if playing or _player == null:
 		return

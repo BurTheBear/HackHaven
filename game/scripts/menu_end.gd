@@ -1,6 +1,4 @@
 extends Control
-## End screen, after the color reveal: the line first, stats fade in after a
-## beat, then the rank, challenges and buttons, while the credits roll.
 
 signal play_again_pressed
 signal menu_pressed
@@ -22,14 +20,12 @@ var _buttons: Array[Button] = []
 var _credits: Control
 
 
-## Starts hidden; show_end() builds everything.
 func _ready() -> void:
 	Style.full_rect(self)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
 
 
-## Builds and plays the end screen. Totals are counted by the UI.
 func show_end(can_go_deeper: bool, total_logs: int, total_crystals: int) -> void:
 	for child in get_children():
 		child.queue_free()
@@ -37,7 +33,7 @@ func show_end(can_go_deeper: bool, total_logs: int, total_crystals: int) -> void
 	_buttons.clear()
 	visible = true
 
-	# Dark shade on the left half so the text is readable over the daylight.
+	# Shade the left side so the stats stay readable over daylight.
 	var shade := Style.full_rect(ColorRect.new()) as ColorRect
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sh := Shader.new()
@@ -76,7 +72,7 @@ func show_end(can_go_deeper: bool, total_logs: int, total_crystals: int) -> void
 		_stat("Echo crystals", "%d / %d" % [Game.crystals_found, total_crystals])
 	_stat("Mara's logs", "%d / %d" % [Game.logs_found.size(), total_logs])
 	_stat("Journal pages", "%d / %d" % [journals, journal_total])
-	# Secrets = logs + journal pages + echo crystals.
+	# The completion total counts logs, journal pages, and crystals together.
 	var secrets: int = Game.logs_found.size() + journals + Game.crystals_found
 	var secrets_total: int = total_logs + journal_total + total_crystals
 	var full: bool = false
@@ -136,7 +132,6 @@ func show_end(can_go_deeper: bool, total_logs: int, total_crystals: int) -> void
 	_button(row, "MAIN MENU", _emit_menu)
 	_link_buttons()
 
-	# The credits roll in a column on the right.
 
 	_credits = Credits.new()
 	_credits.set("embedded", true)
@@ -155,7 +150,6 @@ func show_end(can_go_deeper: bool, total_logs: int, total_crystals: int) -> void
 	_play()
 
 
-## Left / right moves between the buttons (wrapping around).
 func _link_buttons() -> void:
 	var count: int = _buttons.size()
 	for i in range(count):
@@ -170,7 +164,6 @@ func _link_buttons() -> void:
 		b.focus_neighbor_right = b.get_path_to(_buttons[next_index])
 
 
-## What each button does when chosen.
 func _emit_play_again() -> void:
 	play_again_pressed.emit()
 
@@ -183,7 +176,6 @@ func _emit_menu() -> void:
 	menu_pressed.emit()
 
 
-## Empty space of height `h` in the column.
 func _gap(h: float) -> void:
 	var c := Control.new()
 	c.custom_minimum_size = Vector2(0, h)
@@ -191,14 +183,12 @@ func _gap(h: float) -> void:
 	_column.add_child(c)
 
 
-## Adds a control that starts invisible and fades in with the others.
 func _add_reveal(c: Control) -> void:
 	c.modulate.a = 0.0
 	_column.add_child(c)
 	_reveal.append(c)
 
 
-## One "Name    value" stat line.
 func _stat(name_text: String, value: String) -> void:
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -209,7 +199,6 @@ func _stat(name_text: String, value: String) -> void:
 	_add_reveal(row)
 
 
-## One challenge line: gold with a bullet when done, grey otherwise.
 func _challenge(text: String, done: bool) -> void:
 	var line_text: String = "·  " + text
 	var color: Color = Color(0.5, 0.53, 0.56)
@@ -220,7 +209,6 @@ func _challenge(text: String, done: bool) -> void:
 	_add_reveal(l)
 
 
-## Adds one button to the bottom row.
 func _button(row: HBoxContainer, text: String, action: Callable) -> void:
 	var b := Style.chalk_button(text, 24)
 	b.pressed.connect(_on_pressed.bind(action))
@@ -230,18 +218,15 @@ func _button(row: HBoxContainer, text: String, action: Callable) -> void:
 	_buttons.append(b)
 
 
-## Click sound, then the button's action.
 func _on_pressed(action: Callable) -> void:
 	Sfx.play("ui_click", -6.0)
 	action.call()
 
 
-## Hover / focus sound.
 func _on_hover() -> void:
 	Sfx.play("ui_hover", -12.0)
 
 
-## Fades in the title, then each line one by one, then the credits.
 func _play() -> void:
 	var tw := create_tween()
 	tw.tween_property(_title, "modulate:a", 1.0, 1.8)
@@ -253,7 +238,6 @@ func _play() -> void:
 	tw.tween_property(_credits, "modulate:a", 1.0, 1.5)
 
 
-## Focuses the first button.
 func _focus_first() -> void:
 	if not _buttons.is_empty():
 		_buttons[0].grab_focus()

@@ -1,27 +1,14 @@
 extends Node3D
-## Puts the reveal shader on every mesh/CSG under Geometry, builds the chalk
-## arrows, brightens the daylight as the player gets closer, floats dust motes
-## that catch your echo, and takes the shader off again for the color ending.
-##
-## Materials (all made from reveal_material):
-## - world: the cave. Switches on the shader's echo memory, assist floor
-##   outline, gold pebble pings and close-up afterglow boost (they default to
-##   off in the shader so Listener materials don't get them).
-## - chalk: the arrows (group "chalk"), drawn in white.
-## - landmark: anything in group "landmark" (the node or a parent under
-##   Geometry) keeps its afterglow longer, so players can get their bearings.
-## - any GeometryInstance3D with a "reveal_params" metadata Dictionary gets its
-##   own variant with those shader parameters (water: slow, rippling echoes).
-## Chalk arrows: add a Marker3D under Geometry/Arrows, lying on the floor.
-## Its "yaw" metadata (degrees) sets the direction: 0 = north (-Z),
-## -90 = east (+X), 90 = west (-X), 180 = south (+Z).
-## Textures: the cave CSG is triplanar-textured in the shader (wet stone on
-## floor-facing surfaces, rock on walls/ceiling). Props are instanced from
-## res://scenes/<this scene's name>_props.tscn under Geometry. Imported props
-## use their own albedo texture; primitive props pick a look with a "surf"
-## metadata string ("wood", "rock", "metal", "rust").
-## Daylight: MeshInstance3D nodes in group "daylight" with an unshaded
-## StandardMaterial3D override; they glow brighter the closer the player is.
+## Geometry gets echo materials until the ending reveals the cave in color.
+## Enable cave-only effects here so they don't spill onto Listener materials.
+## Tag landmarks with landmark to extend their afterglow and help players keep their bearings.
+## Use a reveal_params dictionary on geometry for local effects such as rippling water.
+## Place a Marker3D on the floor under Geometry/Arrows for each chalk arrow.
+## Set its yaw metadata in degrees: 0 = north (-Z), -90 = east, 90 = west, 180 = south.
+## Triplanar sampling textures the CSG cave without authored UVs.
+## Load <scene>_props.tscn under Geometry to keep prop placement separate from the cave.
+## Imported props keep their albedo; use surf metadata (wood, rock, metal, rust) for primitives.
+## Tag meshes with daylight and give them an unshaded StandardMaterial3D override to make them glow on approach.
 
 const WORLD_PARAMS := {
 	"echo_memory": 0.07,
@@ -33,7 +20,6 @@ const LANDMARK_PARAMS := {
 	"afterglow": 4.5,
 	"echo_memory": 0.16,
 }
-## Daylight is dim from DAY_FAR meters away and full strength at DAY_NEAR.
 const DAY_NEAR := 6.0
 const DAY_FAR := 50.0
 const DAY_MIN := 0.18
@@ -47,7 +33,6 @@ const PROP_ROCK_TEX := "rock_face_04"
 const WOOD_TEX := "weathered_planks"
 const WOOD_COLOR := Color(0.46, 0.31, 0.17)
 const TEX_SCALE := 0.3
-## Color ending: darker, wetter PBR (albedo tint, roughness multiplier).
 const ENDING_TINT := {
 	"cave": Color(0.62, 0.62, 0.66),
 	"floor": Color(0.55, 0.52, 0.5),
@@ -62,8 +47,7 @@ const SURF_COLORS := {
 	"cloth": Color(0.2, 0.27, 0.36),
 }
 
-## Color-ending floor pass: world-space planar mapping on surfaces facing up,
-## faded out on walls so the wall set shows there.
+## Add the floor texture in a separate world-space pass so upward faces can be wetter than the cave walls.
 const FLOOR_OVERLAY_SHADER := """
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_back;
@@ -106,7 +90,6 @@ var _motes: CPUParticles3D
 var _mote_material: StandardMaterial3D
 
 
-## Sets up props, materials, chalk arrows, daylight and dust motes.
 func _ready() -> void:
 	_add_props()
 	_make_materials()
@@ -116,7 +99,6 @@ func _ready() -> void:
 	_make_motes()
 
 
-## Color ending: swap the echo shader for normal lit, textured materials.
 func reveal_colors() -> void:
 	_apply(false)
 	_set_ending_sky()
@@ -124,7 +106,6 @@ func reveal_colors() -> void:
 		_motes.visible = false
 
 
-## Instances scenes/<this scene's file name>_props.tscn under Geometry.
 func _add_props() -> void:
 	if not has_node("Geometry"):
 		return
@@ -140,22 +121,19 @@ func _add_props() -> void:
 	_add_prop_collision(props)
 
 
-## This level's scene file name without folder or extension ("level", "level2").
 func _scene_name() -> String:
 	var file_name := scene_file_path.get_file()
 	return file_name.get_basename()
 
 
-## The wall texture set used by this level's cave.
 func _wall_texture_name() -> String:
 	var wall = WALL_TEX.get(_scene_name(), DEFAULT_WALL_TEX)
 	return str(wall)
 
 
-## Gives every prop a simple box collider (world layer 1) so the player,
-## pebbles, Listeners and raycasts treat it as solid. Tiny or flat pieces
-## (bones, rope, puddles, scraps) stay walk-through so nobody snags on them.
-## Opt out per node with the group "no_collision".
+## Give props simple world-layer boxes so players, pebbles, Listeners, and raycasts agree on what is solid.
+## Leave small or flat props walk-through so movement doesn't snag on them.
+## Tag a node no_collision to opt out.
 const PROP_MIN_SIZE := 0.3
 const PROP_MIN_HEIGHT := 0.12
 
@@ -180,7 +158,6 @@ func _add_prop_collision(root: Node) -> void:
 		_add_box_collider(mi, box)
 
 
-## Tiny or flat props stay walk-through.
 func _is_too_small(world_size: Vector3) -> bool:
 	var biggest_side := maxf(world_size.x, maxf(world_size.y, world_size.z))
 	if biggest_side < PROP_MIN_SIZE:
@@ -190,7 +167,6 @@ func _is_too_small(world_size: Vector3) -> bool:
 	return false
 
 
-## A static box collider matching the mesh's bounding box.
 func _add_box_collider(mi: MeshInstance3D, box: AABB) -> void:
 	var body := StaticBody3D.new()
 	body.name = "PropCollision"
@@ -208,7 +184,6 @@ func _add_box_collider(mi: MeshInstance3D, box: AABB) -> void:
 	mi.add_child(body)
 
 
-## Daylight sky from the HDRI for the color ending.
 func _set_ending_sky() -> void:
 	var scene := get_tree().current_scene
 	if scene == null or not ResourceLoader.exists(SKY_HDRI):
@@ -226,7 +201,6 @@ func _set_ending_sky() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 
 
-## Loads a texture like "res://assets/textures/<name>_<suffix>.jpg" (or null).
 func _tex(tex_name: String, suffix: String) -> Texture2D:
 	var path := TEX_DIR + tex_name + "_" + suffix + ".jpg"
 	if ResourceLoader.exists(path):
@@ -234,7 +208,6 @@ func _tex(tex_name: String, suffix: String) -> Texture2D:
 	return null
 
 
-## Switches a reveal material to triplanar sampling of the given texture sets.
 func _set_triplanar(mat: ShaderMaterial, wall: String, floor_name: String, tile: float = TEX_SCALE) -> void:
 	var wall_tex := _tex(wall, "diff")
 	var floor_tex := _tex(floor_name, "diff")
@@ -252,7 +225,6 @@ func _set_triplanar(mat: ShaderMaterial, wall: String, floor_name: String, tile:
 	mat.set_shader_parameter("use_triplanar", 1.0)
 
 
-## Switches a reveal material to one plain color.
 func _set_flat(mat: ShaderMaterial, color: Color) -> void:
 	mat.set_shader_parameter("use_triplanar", 0.0)
 	mat.set_shader_parameter("use_albedo_tex", 0.0)
@@ -260,7 +232,6 @@ func _set_flat(mat: ShaderMaterial, color: Color) -> void:
 	mat.set_shader_parameter("albedo_color", color)
 
 
-## Builds the world, chalk and landmark materials.
 func _make_materials() -> void:
 	var base := reveal_material as ShaderMaterial
 	if base == null:
@@ -277,13 +248,12 @@ func _make_materials() -> void:
 	_set_params(_landmark_material, LANDMARK_PARAMS)
 
 
-## Sets several shader parameters from a dictionary.
 func _set_params(mat: ShaderMaterial, params: Dictionary) -> void:
 	for key in params:
 		mat.set_shader_parameter(key, params[key])
 
 
-## Echo materials on (true), or color-ending materials (false), for all geometry.
+## Keep the echo and lit passes swappable for the color ending.
 func _apply(on: bool) -> void:
 	if not has_node("Geometry"):
 		return
@@ -295,7 +265,6 @@ func _apply(on: bool) -> void:
 			gi.material_override = _color_material(gi)
 
 
-## Picks the echo material for one piece of geometry.
 func _material_for(node: Node) -> Material:
 	if node.has_meta("reveal_params"):
 		return _variant(node.get_meta("reveal_params"))
@@ -313,7 +282,6 @@ func _material_for(node: Node) -> Material:
 	return _world_material
 
 
-## True for the cave node (Geometry/Cave) and everything under it.
 func _is_cave(node: Node) -> bool:
 	var cave := get_node_or_null("Geometry/Cave")
 	if cave == null:
@@ -323,7 +291,6 @@ func _is_cave(node: Node) -> bool:
 	return cave.is_ancestor_of(node)
 
 
-## The material a node was authored with (CSG primitive or mesh surface).
 func _source_material(node: Node) -> Material:
 	if node is CSGPrimitive3D:
 		return (node as CSGPrimitive3D).material
@@ -338,12 +305,11 @@ func _source_material(node: Node) -> Material:
 	return null
 
 
-## Reveal variant for an authored StandardMaterial3D: its albedo texture, a
-## wood texture for wood-colored ones, or just its flat color.
+## Reuse authored prop albedo where available; primitives can fall back to wood or a flat color.
 func _from_standard(bm: BaseMaterial3D) -> ShaderMaterial:
 	var tex := bm.albedo_texture
 	var color := bm.albedo_color
-	# Cache key: the texture's id (0 = no texture) plus the color.
+	# Key by both texture and tint so variants share a material only when both match.
 	var tex_id := 0
 	if tex != null:
 		tex_id = tex.get_instance_id()
@@ -367,7 +333,6 @@ func _from_standard(bm: BaseMaterial3D) -> ShaderMaterial:
 	return mat
 
 
-## True when a color is close to WOOD_COLOR.
 func _is_wood_color(color: Color) -> bool:
 	var diff_r := absf(color.r - WOOD_COLOR.r)
 	var diff_g := absf(color.g - WOOD_COLOR.g)
@@ -375,7 +340,6 @@ func _is_wood_color(color: Color) -> bool:
 	return diff_r + diff_g + diff_b < 0.2
 
 
-## Look for primitive props with a "surf" metadata string.
 func _surf_material(kind: String) -> ShaderMaterial:
 	var key := "surf:" + kind
 	if _variants.has(key):
@@ -391,7 +355,7 @@ func _surf_material(kind: String) -> ShaderMaterial:
 	return mat
 
 
-## Lit, textured material for the color ending (null = keep the authored one).
+## Return null when the ending should keep the original material.
 func _color_material(node: Node) -> Material:
 	if _tagged(node, "chalk"):
 		return null
@@ -404,7 +368,6 @@ func _color_material(node: Node) -> Material:
 	return null
 
 
-## A cached lit material for the color ending ("cave", "rock", "wood", ...).
 func _std_material(kind: String) -> StandardMaterial3D:
 	if _std_cache.has(kind):
 		return _std_cache[kind] as StandardMaterial3D
@@ -429,14 +392,12 @@ func _std_material(kind: String) -> StandardMaterial3D:
 		mat.uv1_triplanar_sharpness = 4.0
 		mat.uv1_scale = Vector3(k, k, k)
 	if kind == "cave":
-		# StandardMaterial3D has one texture set: the cave's walls/ceiling get
-		# the wall set; floors get a second, wetter pass via next_pass.
+		# StandardMaterial3D uses one texture set; next_pass lets the floor use a wetter set than the walls.
 		mat.next_pass = _floor_overlay()
 	_std_cache[kind] = mat
 	return mat
 
 
-## Albedo, normal, roughness and AO from a texture set, darkened for the ending.
 func _apply_pbr(mat: StandardMaterial3D, tex_name: String, kind: String) -> void:
 	mat.albedo_texture = _tex(tex_name, "diff")
 	mat.albedo_color = ENDING_TINT.get(kind, Color(0.6, 0.6, 0.6))
@@ -458,7 +419,6 @@ func _apply_pbr(mat: StandardMaterial3D, tex_name: String, kind: String) -> void
 		mat.ao_light_affect = 0.6
 
 
-## Wet mud drawn over upward-facing cave surfaces in the color ending.
 func _floor_overlay() -> ShaderMaterial:
 	var sh := Shader.new()
 	sh.code = FLOOR_OVERLAY_SHADER
@@ -475,7 +435,6 @@ func _floor_overlay() -> ShaderMaterial:
 	return mat
 
 
-## The node or one of its parents (below this level) is in the group.
 func _tagged(node: Node, group: String) -> bool:
 	var n := node
 	while n != null and n != self:
@@ -485,21 +444,21 @@ func _tagged(node: Node, group: String) -> bool:
 	return false
 
 
-## A world-material copy with extra parameters, shared by identical requests.
+## Share copies of the world material when their reveal parameters match.
 func _variant(params: Dictionary) -> ShaderMaterial:
 	var key := str(params)
 	if _variants.has(key):
 		return _variants[key] as ShaderMaterial
 	var mat := _world_material.duplicate() as ShaderMaterial
 	if params.has("ripple"):
-		# Water: no rock texture.
+		# Use flat color for water so it doesn't inherit the cave's rock texture.
 		_set_flat(mat, Color(0.3, 0.36, 0.42))
 	_set_params(mat, params)
 	_variants[key] = mat
 	return mat
 
 
-## Arrows only show up in echoes (they use the reveal shader, drawn in white).
+## Use the reveal shader on chalk so the arrows are only visible during echoes.
 func _build_arrows() -> void:
 	if not has_node("Geometry/Arrows"):
 		return
@@ -508,14 +467,12 @@ func _build_arrows() -> void:
 			continue
 		var arrow := Node3D.new()
 		arrow.rotation.y = deg_to_rad(float(marker.get_meta("yaw", 0.0)))
-		# Shaft from the tip back, then two head strokes.
 		_stroke(arrow, Vector3(0.0, 0.0, 0.15), 0.0, 0.7)
 		_stroke(arrow, Vector3(0.11, 0.0, -0.07), 40.0, 0.34)
 		_stroke(arrow, Vector3(-0.11, 0.0, -0.07), -40.0, 0.34)
 		marker.add_child(arrow)
 
 
-## One white chalk line of an arrow.
 func _stroke(parent: Node3D, pos: Vector3, yaw_deg: float, length: float) -> void:
 	var mesh := BoxMesh.new()
 	mesh.size = Vector3(0.09, 0.02, length)
@@ -527,9 +484,9 @@ func _stroke(parent: Node3D, pos: Vector3, yaw_deg: float, length: float) -> voi
 	parent.add_child(stroke)
 
 
-# ---------------------------------------------------------------- Daylight
+# Daylight cues
 
-## Finds the daylight meshes and gives each its own material copy to dim.
+## Copy the material per mesh because each daylight cue fades with its own distance.
 func _find_daylights() -> void:
 	for node in get_tree().get_nodes_in_group("daylight"):
 		var gi := node as GeometryInstance3D
@@ -544,7 +501,6 @@ func _find_daylights() -> void:
 		_day_colors.append(mat.albedo_color)
 
 
-## Every frame: daylight gets brighter as the player nears it; dust follows.
 func _process(_delta: float) -> void:
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	if player == null:
@@ -564,19 +520,17 @@ func _process(_delta: float) -> void:
 	_update_motes(player, won)
 
 
-## 0 at DAY_FAR meters or more, 1 at DAY_NEAR or closer, eased in between.
 func _daylight_closeness(distance: float) -> float:
 	var t := (DAY_FAR - distance) / (DAY_FAR - DAY_NEAR)
 	t = clampf(t, 0.0, 1.0)
-	# Smoothstep curve: starts and ends gently.
+	# Ease both ends so the daylight doesn't abruptly change at either threshold.
 	t = t * t * (3.0 - 2.0 * t)
 	return t
 
 
-# ---------------------------------------------------------------- Dust motes
+# Echo-lit dust
 
-## Dust hanging in the air around the player. Unshaded and invisible, except
-## for a moment after each ping, when the ring catches it.
+## Keep otherwise invisible dust near the player so a ping briefly catches it.
 func _make_motes() -> void:
 	_motes = CPUParticles3D.new()
 	_motes.name = "DustMotes"
@@ -611,17 +565,15 @@ func _make_motes() -> void:
 		_motes.global_position = ($PlayerSpawn as Node3D).global_position + Vector3.UP * 1.3
 
 
-## Moves the dust with the player and lights it briefly after each ping.
 func _update_motes(player: Node3D, won: bool) -> void:
 	if _motes == null:
 		return
 	_motes.global_position = player.global_position + Vector3.UP * 1.3
 	var age := Echo.time_since_player_ping()
-	# Fades in fast right after a ping, then out again over about 2 seconds.
 	var fade_in := clampf(age * 8.0, 0.0, 1.0)
 	var fade_out := 1.0 - clampf((age - 0.3) / 1.8, 0.0, 1.0)
 	var a := fade_in * fade_out
-	# A whisper only stirs a few of them.
+	# Stir fewer motes for whispers so they look weaker than full pings.
 	var ping_size := clampf(Echo.last_player_ping_radius() / 22.0, 0.35, 1.0)
 	a *= ping_size
 	if won:

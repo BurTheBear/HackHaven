@@ -1,8 +1,5 @@
 extends Control
-## Settings screen (from the main menu and the pause menu), split into tabs.
-## Every change is applied live (Settings.apply) and written with
-## Settings.save() on close and shortly after the last change.
-## Keyboard / controller: arrows move, LB / RB or PageUp / PageDown switch tabs.
+## Apply changes immediately for feedback, but write to disk after a short pause or on close.
 
 signal closed
 
@@ -13,7 +10,7 @@ var _tab_buttons: Array[Button] = []
 var _pages: Array[ScrollContainer] = []
 var _page_first: Array = []
 var _tab := 0
-var _list: VBoxContainer  ## Page being built.
+var _list: VBoxContainer
 var _back: Button
 var _reset: Button
 var _dirty := 0.0
@@ -21,12 +18,10 @@ var _waiting_action := ""
 var _waiting_button: Button
 var _wait_start := 0
 var _key_buttons := {}
-var _controls := {}  ## settings key → control, for refreshing after a reset.
-var _value_labels := {}  ## settings key → [Label, unit]
+var _controls := {}  ## Keep the control for each setting so Reset can refresh it in place.
+var _value_labels := {}  ## Map settings to a value label and unit for slider readouts.
 
 
-## Builds the whole settings screen: panel, tab buttons, one page per tab
-## and the Reset / Back buttons at the bottom.
 func _ready() -> void:
 	Style.full_rect(self)
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -85,7 +80,6 @@ func _ready() -> void:
 		_pages.append(scroll)
 		_page_first.append(null)
 		_list = list
-		# Fill this page with its rows.
 		match i:
 			0: _build_gameplay()
 			1: _build_controls()
@@ -112,9 +106,7 @@ func _ready() -> void:
 	visible = false
 
 
-# ---------------------------------------------------------------- Pages
 
-## GAMEPLAY tab rows.
 func _build_gameplay() -> void:
 	_section("COMBAT")
 	_option("Damage mode", "damage_enabled", ["No Damage", "Damage"])
@@ -127,7 +119,6 @@ func _build_gameplay() -> void:
 	_check("Toggle run (instead of hold)", "toggle_run")
 
 
-## CONTROLS tab rows, including one rebind button per action.
 func _build_controls() -> void:
 	_section("LOOK")
 	_slider("Mouse sensitivity", "mouse_sensitivity", 0.2, 3.0, 0.05, "x")
@@ -145,7 +136,6 @@ func _build_controls() -> void:
 	_list.add_child(reset)
 
 
-## VIDEO tab rows.
 func _build_video() -> void:
 	_section("DISPLAY")
 	var full := _check("Fullscreen", "fullscreen")
@@ -170,7 +160,6 @@ func _build_video() -> void:
 	_check("Particles / dust motes", "particles")
 
 
-## AUDIO tab rows.
 func _build_audio() -> void:
 	_section("VOLUME")
 	_slider("Master volume", "volume_master", 0.0, 1.0, 0.05, "%")
@@ -179,7 +168,6 @@ func _build_audio() -> void:
 	_slider("Voice volume", "volume_voice", 0.0, 1.0, 0.05, "%")
 
 
-## HUD tab rows.
 func _build_hud() -> void:
 	_section("LAYOUT")
 	_option("Crosshair", "crosshair_style", Settings.CROSSHAIRS)
@@ -195,7 +183,6 @@ func _build_hud() -> void:
 	_check("Sound direction indicator", "sound_indicator")
 
 
-## ACCESSIBILITY tab rows.
 func _build_access() -> void:
 	_section("COMFORT")
 	_slider("Camera shake", "camera_shake", 0.0, 1.0, 0.05, "%")
@@ -209,9 +196,7 @@ func _build_access() -> void:
 	_check("Hard mode", "hard_mode")
 
 
-# ---------------------------------------------------------------- Open / close
 
-## Shows the screen with up-to-date values.
 func open() -> void:
 	visible = true
 	_refresh_keys()
@@ -219,7 +204,6 @@ func open() -> void:
 	_select_tab(_tab, true)
 
 
-## Saves and hides the screen.
 func close() -> void:
 	if _waiting_action != "":
 		_stop_waiting()
@@ -230,7 +214,6 @@ func close() -> void:
 	closed.emit()
 
 
-## Shows one tab's page and fixes the keyboard / controller focus links.
 func _select_tab(index: int, focus_tab: bool) -> void:
 	_tab = wrapi(index, 0, TABS.size())
 	for i in range(_pages.size()):
@@ -242,7 +225,7 @@ func _select_tab(index: int, focus_tab: bool) -> void:
 		else:
 			_tab_buttons[i].add_theme_color_override("font_color", Style.TEXT)
 	_pages[_tab].scroll_vertical = 0
-	# Tab row ↓ goes into the page; the page's first row ↑ back to its tab.
+	# Link the tab row and page controls so keyboard and controller focus can move both ways.
 	var first: Control = _page_first[_tab]
 	for tb in _tab_buttons:
 		if first != null:
@@ -257,7 +240,7 @@ func _select_tab(index: int, focus_tab: bool) -> void:
 		_tab_buttons[_tab].grab_focus()
 
 
-## The last focusable control on a page (or its tab button if it has none).
+## Fall back to the tab button if the page has no focusable control.
 func _last_control(page: int) -> Control:
 	var last: Control = _tab_buttons[page]
 	for c in _controls_in(_pages[page]):
@@ -265,7 +248,6 @@ func _last_control(page: int) -> Control:
 	return last
 
 
-## Every focusable control inside `node` (searching all children), in order.
 func _controls_in(node: Node) -> Array:
 	var out: Array = []
 	for child in node.get_children():
@@ -278,7 +260,6 @@ func _controls_in(node: Node) -> Array:
 	return out
 
 
-## Saves a short moment after the last change.
 func _process(delta: float) -> void:
 	if _dirty > 0.0:
 		_dirty -= delta
@@ -286,7 +267,6 @@ func _process(delta: float) -> void:
 			Settings.save()
 
 
-## A row changed a setting: apply it now and save soon.
 func _changed(key: String, value: Variant) -> void:
 	if key == "difficulty":
 		Settings.set_difficulty(int(value))
@@ -294,12 +274,11 @@ func _changed(key: String, value: Variant) -> void:
 		Settings.set(key, value)
 	Settings.apply()
 	_dirty = 0.8
-	# These three settings change each other, so redraw the rows.
+	# Refresh all three difficulty controls because changing one updates the others.
 	if key == "difficulty" or key == "assist_mode" or key == "hard_mode":
 		_refresh_values()
 
 
-## "Reset to defaults" button.
 func _reset_defaults() -> void:
 	Sfx.play("ui_click", -8.0)
 	Settings.reset_to_defaults()
@@ -307,7 +286,6 @@ func _reset_defaults() -> void:
 	_refresh_values()
 
 
-## Makes every row show the current Settings value.
 func _refresh_values() -> void:
 	for key in _controls:
 		var control: Control = _controls[key]
@@ -329,9 +307,8 @@ func _refresh_values() -> void:
 			option.select(clampi(int(value), 0, last_item))
 
 
-# ---------------------------------------------------------------- Rows
+# Settings row builders
 
-## A gold heading on the current page.
 func _section(text: String) -> void:
 	var l := Style.label(text, 18, Style.GOLD, HORIZONTAL_ALIGNMENT_LEFT)
 	l.custom_minimum_size = Vector2(0, 38)
@@ -339,7 +316,6 @@ func _section(text: String) -> void:
 	_list.add_child(l)
 
 
-## A row with a text label on the left; the caller adds the control.
 func _row(text: String) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
@@ -353,7 +329,6 @@ func _row(text: String) -> HBoxContainer:
 	return row
 
 
-## Notes the first control of each page and plays a sound on focus.
 func _remember(c: Control) -> void:
 	var page := _pages.size() - 1
 	if page >= 0 and _page_first[page] == null:
@@ -361,13 +336,11 @@ func _remember(c: Control) -> void:
 	c.focus_entered.connect(_on_focus)
 
 
-## Hover / focus sound.
 func _on_focus() -> void:
 	if visible:
 		Sfx.play("ui_hover", -14.0)
 
 
-## A slider row with the value shown on the right.
 func _slider(text: String, key: String, lo: float, hi: float, step: float, unit: String) -> HSlider:
 	var row := _row(text)
 	var s := HSlider.new()
@@ -396,7 +369,7 @@ func _on_slider(v: float, key: String, unit: String, value_label: Label) -> void
 	_changed(key, v)
 
 
-## Slider value text: "75%", "90°" or "1.00x".
+## Format the value with its own unit, such as a percent, an angle, or a multiplier.
 func _format(v: float, unit: String) -> String:
 	match unit:
 		"%": return "%d%%" % roundi(v * 100.0)
@@ -404,7 +377,6 @@ func _format(v: float, unit: String) -> String:
 	return "%.2f%s" % [v, unit]
 
 
-## An on / off switch row.
 func _check(text: String, key: String) -> CheckButton:
 	var row := _row(text)
 	var c := CheckButton.new()
@@ -422,7 +394,6 @@ func _on_check(on: bool, key: String) -> void:
 	_changed(key, on)
 
 
-## A drop-down row.
 func _option(text: String, key: String, options: Array) -> OptionButton:
 	var row := _row(text)
 	var o := OptionButton.new()
@@ -446,9 +417,8 @@ func _on_option(index: int, key: String) -> void:
 		_changed(key, index)
 
 
-# ---------------------------------------------------------------- Key rebinding
+# Key rebinding
 
-## A row with a button that rebinds one action.
 func _key_row(action: String) -> void:
 	var row := _row(str(Style.ACTION_NAMES.get(action, action)))
 	var b := Style.small_button(Style.primary_name(action), 18)
@@ -459,14 +429,12 @@ func _key_row(action: String) -> void:
 	_remember(b)
 
 
-## Updates every rebind button's text.
 func _refresh_keys() -> void:
 	for action in _key_buttons:
 		var b: Button = _key_buttons[action]
 		b.text = Style.primary_name(action)
 
 
-## A rebind button was pressed: wait for the next key or mouse button.
 func _start_waiting(action: String, b: Button) -> void:
 	if _waiting_action != "":
 		_stop_waiting()
@@ -476,28 +444,24 @@ func _start_waiting(action: String, b: Button) -> void:
 	b.text = "Press a key..."
 
 
-## Stops waiting for a key.
 func _stop_waiting() -> void:
 	_waiting_action = ""
 	_waiting_button = null
 	_refresh_keys()
 
 
-## "Reset keys to default" button.
 func _reset_keys() -> void:
 	Sfx.play("ui_click", -8.0)
 	Style.reset_keys()
 	_refresh_keys()
 
 
-## While waiting for a rebind: the next key (Esc cancels) or mouse button
-## becomes the new binding.
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return
 	if _waiting_action == "":
 		return
-	# Ignore the click / key that started the wait.
+	# Ignore the input that opened the wait so it doesn't immediately become the new binding.
 	if Time.get_ticks_msec() - _wait_start < 180:
 		return
 	if event is InputEventKey:
@@ -522,7 +486,7 @@ func _input(event: InputEvent) -> void:
 		_finish_waiting()
 
 
-## Stops waiting and puts focus back on the rebind button.
+## Restore focus to the rebind button so keyboard navigation resumes in the same place.
 func _finish_waiting() -> void:
 	var button: Button = _waiting_button
 	_stop_waiting()
@@ -530,7 +494,6 @@ func _finish_waiting() -> void:
 		button.grab_focus()
 
 
-## LB / RB or PageUp / PageDown switch tabs; Esc / pause closes.
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return

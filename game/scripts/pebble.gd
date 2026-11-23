@@ -1,13 +1,11 @@
 extends RigidBody3D
-## Thrown pebble: its first bounces each send out a smaller (loud) ping.
-## Leaves a short gold trail in flight and tidies itself up once it has come
-## to rest (or fallen out of the level).
+## Only the first bounces send echoes, so a rolling pebble stops lighting the cave.
 
 const PING_RADIUS := 10.0
 const ECHO_BOUNCES := 2
-const LIFETIME := 10.0  ## Upper bound: always gone after this long.
+const LIFETIME := 10.0
 const KILL_Y := -3.0
-const REST_TIME := 3.0  ## Seconds lying still before it's cleaned up.
+const REST_TIME := 3.0
 const FADE_TIME := 0.4
 const TRAIL_MIN_SPEED := 1.0
 const TRAIL_COLOR := Color(1.0, 0.82, 0.35, 0.9)
@@ -15,7 +13,7 @@ const TRAIL_COLOR := Color(1.0, 0.82, 0.35, 0.9)
 @onready var click: AudioStreamPlayer3D = $Click
 @onready var _mesh: Node3D = $Mesh
 
-## Where the player stood when throwing (Listeners that have learned go there).
+## Listeners that learn to ignore lures can investigate the thrower's position instead.
 var throw_origin := Vector3.ZERO
 var _bounces := 0
 var _roll_timer := 0.0
@@ -26,7 +24,6 @@ var _fading := false
 var _trail: CPUParticles3D
 
 
-## Sets up the click sound, collision reporting and the trail.
 func _ready() -> void:
 	if click.stream == null:
 		click.stream = Sfx.stream("pebble")
@@ -39,12 +36,10 @@ func _ready() -> void:
 	add_child(_trail)
 
 
-## Every physics step: rolling clicks, the trail, and cleaning up when done.
 func _physics_process(delta: float) -> void:
 	_cooldown -= delta
 	_life -= delta
 
-	# Fell out of the level: remove it right away.
 	if global_position.y < KILL_Y:
 		queue_free()
 		return
@@ -54,14 +49,12 @@ func _physics_process(delta: float) -> void:
 	var speed := linear_velocity.length()
 	_play_roll_click(speed, delta)
 
-	# Only show the trail while it is flying fast.
 	var want_trail := false
 	if speed > TRAIL_MIN_SPEED:
 		want_trail = true
 	if _trail.emitting != want_trail:
 		_trail.emitting = want_trail
 
-	# Count how long it has been lying still.
 	if sleeping or speed < 0.1:
 		_rest += delta
 	else:
@@ -70,7 +63,6 @@ func _physics_process(delta: float) -> void:
 		_fade_out()
 
 
-## Soft, quick clicks while it rolls slowly along the floor.
 func _play_roll_click(speed: float, delta: float) -> void:
 	_roll_timer -= delta
 	if speed <= 0.35 or speed >= 3.0:
@@ -85,7 +77,6 @@ func _play_roll_click(speed: float, delta: float) -> void:
 	click.play()
 
 
-## Hit something: click (louder for harder hits), and the first bounces ping.
 func _on_body_entered(_body: Node) -> void:
 	if _cooldown > 0.0:
 		return
@@ -101,7 +92,6 @@ func _on_body_entered(_body: Node) -> void:
 		Echo.pebble_lure.emit(global_position, throw_origin)
 
 
-## Shrink away, then free.
 func _fade_out() -> void:
 	_fading = true
 	_trail.emitting = false
@@ -110,7 +100,7 @@ func _fade_out() -> void:
 	tween.tween_callback(queue_free)
 
 
-## Tiny fading gold specks left behind in world space while the pebble flies.
+## Use world space so the trail doesn't move with the pebble.
 func _make_trail() -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.name = "Trail"

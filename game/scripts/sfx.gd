@@ -1,30 +1,22 @@
 extends Node
-## Autoload "Sfx": every sound in ECHO, synthesized in code, so the game has
-## audio with zero files.
+## Synthesize missing cues so the game still plays without the recordings.
 ##
-## DROP-IN RECORDINGS (no code needed): before synthesizing a sound,
-## stream(name) looks for res://audio/<name>.ogg, then .wav, then .mp3, and
-## uses that file instead if it exists. To replace the drip, save a recording
-## as game/audio/drip.ogg. Every sound name is listed in PRIORITY below.
-## Names in LOOPS are set to loop automatically (.ogg / .mp3 / .wav).
+## If no mapped Freesound recording loads, try res://audio/<name>.ogg, .wav, then .mp3.
+## Names in LOOPS loop regardless of recording format.
 ##
 ## FREESOUND LIBRARY: NAME_FILES maps sound names to the teammate's CC0
 ## Freesound cues in res://audio/freesound/ and is checked first of all. A
 ## name with several files (footsteps, pebbles) picks one at random on every
 ## play() / play_3d(), so repeated steps don't sound identical.
 ##
-## Sounds are built over several frames after startup, most important first,
-## so the game never freezes. `loaded` fires (and is_loaded turns true) once
-## all of them exist. stream(name) always works: a sound that isn't built yet
-## is built on the spot.
+## Build sounds across frames to avoid a startup stall; loaded marks a complete bank.
+## A request for an uncached sound builds it immediately, even during startup.
 ##
-## Buses (default_bus_layout.tres): Master (pause muffle low-pass + limiter),
-## Cave (reverb, switched per zone with set_reverb), Voice (dry),
-## Ambience (an amplifier the ambience uses to duck itself).
-## Mix rule: the ping is always the loudest sound. Everything else is
-## normalized below it and played at negative volumes.
+## Pause muffle and limiter live on Master; Cave reverb changes by zone.
+## Keep Voice dry and duck the Ambience bus without changing volume preferences.
+## Keep the ping louder than the rest of the mix.
 
-## Emitted once every sound is built (UI can show "Listening..." until then).
+## The boot screen waits for this signal before allowing play.
 signal loaded
 
 const RATE := 16000
@@ -33,7 +25,7 @@ const BIRD_RATE := 12000
 const SHEPARD_RATE := 6000
 const AUDIO_DIR := "res://audio/"
 const EXTENSIONS := ["ogg", "wav", "mp3"]
-## Keep building more sounds in the same frame only while under this budget.
+## Cap work per frame so synthesis doesn't stall the boot screen.
 const FRAME_BUDGET_USEC := 4000
 const LOOPS := ["drone", "breath", "wind", "birdsong", "tape_hiss", "shepard", "whisper_ambience"]
 const FREESOUND_DIR := "res://audio/freesound/"
@@ -83,7 +75,6 @@ const NAME_FILES := {
 	"crystal": ["crystal.wav"],
 	"pebble": ["pebble.wav", "pebble_alt1.wav", "pebble_alt2.wav"],
 	"pickup_pebbles": ["pickup_pebbles.wav"],
-	# Combat.
 	"listener_attack": ["hiss.wav"],
 	"listener_hurt": ["shriek.wav"],
 	"listener_death": ["impact.wav"],
@@ -91,7 +82,6 @@ const NAME_FILES := {
 	"dagger_hit": ["knock.wav", "bump.wav"],
 	"player_hurt": ["pant.wav"],
 }
-## Every sound name, in the order they're built after startup.
 const PRIORITY := [
 	"ping", "ui_hover", "ui_click", "ui_back", "step", "ready", "whisper_ping",
 	"pebble", "chalk", "click", "land", "bump", "pant", "breath", "drone", "heartbeat",
@@ -103,7 +93,7 @@ const PRIORITY := [
 	"dagger_hit", "player_hurt",
 	"tape_hiss", "wind", "shepard", "birdsong", "whisper_ambience",
 ]
-## Cave-bus reverb per kind of space: room_size, damping, wet, predelay (ms).
+## Preset values are room size, damping, wet level, and pre-delay in milliseconds.
 const REVERB_PRESETS := {
 	"drop": [0.38, 0.6, 0.24, 25.0],
 	"tunnel": [0.5, 0.55, 0.3, 35.0],
@@ -124,9 +114,8 @@ var _reverb_tween: Tween
 var _duck: AudioEffectAmplify
 
 
-## Creates the pools of reusable 2D players (12 for gameplay, 4 for UI).
 func _ready() -> void:
-	# Keeps building sounds, and playing UI clicks, while the game is paused.
+	# Keep the sound bank and UI clicks running while gameplay audio is paused.
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	for i in 12:
 		var p := AudioStreamPlayer.new()
@@ -139,8 +128,6 @@ func _ready() -> void:
 		_ui_players.append(u)
 
 
-## Builds the sound bank a little at a time: at least one sound per frame,
-## more only while the frame budget allows.
 func _process(_delta: float) -> void:
 	if is_loaded:
 		set_process(false)
@@ -158,7 +145,7 @@ func _process(_delta: float) -> void:
 	loaded.emit()
 
 
-## Fire-and-forget 2D sound. Names starting with "ui_" also play while paused.
+## Prefix UI cues with ui_ to route them to the pool that plays while paused.
 func play(sound: String, volume_db: float = 0.0, bus: StringName = &"Master", pitch: float = 1.0) -> void:
 	var pool: Array[AudioStreamPlayer] = _players
 	if sound.begins_with("ui_"):
@@ -171,8 +158,7 @@ func play(sound: String, volume_db: float = 0.0, bus: StringName = &"Master", pi
 	p.play()
 
 
-## A free player from the pool. If all are busy, the one that has been
-## playing the longest is reused.
+## When the pool is full, interrupt the sound furthest into playback.
 func _pick_player(pool: Array[AudioStreamPlayer]) -> AudioStreamPlayer:
 	var chosen: AudioStreamPlayer = pool[0]
 	var longest := -1.0
@@ -186,8 +172,7 @@ func _pick_player(pool: Array[AudioStreamPlayer]) -> AudioStreamPlayer:
 	return chosen
 
 
-## Fire-and-forget positional sound in the current scene. Frees itself when
-## done (a looping sound never finishes: free the returned node yourself).
+## One-shots free their player when finished. Callers must free looping players.
 func play_3d(sound: String, pos: Vector3, volume_db: float = 0.0, bus: StringName = &"Cave", pitch: float = 1.0, unit: float = 4.0, max_dist: float = 30.0) -> AudioStreamPlayer3D:
 	var parent: Node = get_tree().current_scene
 	if parent == null:
@@ -206,8 +191,7 @@ func play_3d(sound: String, pos: Vector3, volume_db: float = 0.0, bus: StringNam
 	return p
 
 
-## Sounds gameplay uses that have no synthesized version yet. Until a file
-## res://audio/<name>.ogg/.wav/.mp3 exists, they reuse a similar sound.
+## Reuse similar cues until these sound names have their own recordings.
 const STAND_INS := {
 	"breath_hold": "pant",
 	"breath_release": "pant",
@@ -226,14 +210,11 @@ const STAND_INS := {
 }
 
 
-## The stream for a sound name: a file from res://audio/ if there is one,
-## else synthesized (and cached).
 func stream(sound: String) -> AudioStream:
 	if _cache.has(sound):
 		return _cache[sound]
 	var s: AudioStream = _load_file(sound)
 	if s == null and STAND_INS.has(sound):
-		# No recording yet: borrow a similar synthesized sound (pitched in play()).
 		var stand_in: String = STAND_INS[sound]
 		s = stream(stand_in)
 	if s == null:
@@ -242,8 +223,7 @@ func stream(sound: String) -> AudioStream:
 	return s
 
 
-## Caption for an important sound (only when the player turned captions on).
-## The same text is not repeated within `min_gap` seconds.
+## Rate-limit repeated captions so recurring sounds don't flood the screen.
 func caption(text: String, world_position: Vector3, min_gap: float = 3.0) -> void:
 	if not Settings.captions:
 		return
@@ -255,7 +235,6 @@ func caption(text: String, world_position: Vector3, min_gap: float = 3.0) -> voi
 	Game.caption.emit(text, world_position)
 
 
-## Muffle all audio (low-pass on Master) while paused.
 func set_muffled(on: bool) -> void:
 	var idx := AudioServer.get_bus_index("Master")
 	if idx < 0:
@@ -271,7 +250,6 @@ func set_muffled(on: bool) -> void:
 	AudioServer.set_bus_effect_enabled(idx, i, on)
 
 
-## Glides the Cave bus reverb to a preset ("drop", "tunnel", "hall", "climb", "open").
 func set_reverb(preset: String, seconds: float = 2.0) -> void:
 	var reverb := _bus_effect("Cave", "AudioEffectReverb") as AudioEffectReverb
 	if reverb == null or not REVERB_PRESETS.has(preset):
@@ -284,7 +262,6 @@ func set_reverb(preset: String, seconds: float = 2.0) -> void:
 	var duration := maxf(seconds, 0.01)
 	if _reverb_tween:
 		_reverb_tween.kill()
-	# All four settings glide at the same time.
 	_reverb_tween = create_tween()
 	_reverb_tween.set_parallel(true)
 	_reverb_tween.tween_property(reverb, "room_size", room_size, duration)
@@ -293,7 +270,7 @@ func set_reverb(preset: String, seconds: float = 2.0) -> void:
 	_reverb_tween.tween_property(reverb, "predelay_msec", predelay, duration)
 
 
-## Gain of the whole Ambience bus (ducking). Doesn't touch the player's volume setting.
+## Duck the Ambience bus without changing the player's volume setting.
 func set_ambience_gain(db: float) -> void:
 	if _duck == null:
 		_duck = _bus_effect("Ambience", "AudioEffectAmplify") as AudioEffectAmplify
@@ -306,7 +283,6 @@ func set_ambience_gain(db: float) -> void:
 	_duck.volume_db = clampf(db, -80.0, 24.0)
 
 
-## Position of the first effect of class `cls` on a bus (-1 if none).
 func _effect_index(bus_idx: int, cls: String) -> int:
 	if bus_idx < 0:
 		return -1
@@ -317,7 +293,6 @@ func _effect_index(bus_idx: int, cls: String) -> int:
 	return -1
 
 
-## The first effect of class `cls` on the named bus (or null).
 func _bus_effect(bus_name: String, cls: String) -> AudioEffect:
 	var idx := AudioServer.get_bus_index(bus_name)
 	var i := _effect_index(idx, cls)
@@ -326,7 +301,6 @@ func _bus_effect(bus_name: String, cls: String) -> AudioEffect:
 	return AudioServer.get_bus_effect(idx, i)
 
 
-## stream(sound), or a random one of its Freesound alternates.
 func _variant(sound: String) -> AudioStream:
 	var files: Array = NAME_FILES.get(sound, [])
 	if files.size() > 1:
@@ -338,7 +312,6 @@ func _variant(sound: String) -> AudioStream:
 	return stream(sound)
 
 
-## Loads (and caches) one file from the Freesound folder.
 func _load_library_file(file: String, sound: String) -> AudioStream:
 	var path := FREESOUND_DIR + file
 	if _file_cache.has(path):
@@ -347,8 +320,8 @@ func _load_library_file(file: String, sound: String) -> AudioStream:
 		return null
 	var res := load(path) as AudioStream
 	if res != null:
-		# A path-less copy (shares the audio data): loop flags never touch the
-		# imported resource, and a stream still playing at quit isn't reported.
+		# Copy only the stream wrapper so loop flags don't change the imported asset.
+		# The copy has no resource path, so a stream still playing at exit isn't reported as an imported resource.
 		res = res.duplicate() as AudioStream
 	if res != null and sound in LOOPS:
 		_set_loop(res)
@@ -356,7 +329,6 @@ func _load_library_file(file: String, sound: String) -> AudioStream:
 	return res
 
 
-## A recording for this sound: first the Freesound library, then res://audio/.
 func _load_file(sound: String) -> AudioStream:
 	var files: Array = NAME_FILES.get(sound, [])
 	if not files.is_empty():
@@ -375,7 +347,6 @@ func _load_file(sound: String) -> AudioStream:
 	return null
 
 
-## Turns looping on for an imported .ogg, .mp3 or .wav.
 func _set_loop(res: AudioStream) -> void:
 	if res is AudioStreamOggVorbis:
 		(res as AudioStreamOggVorbis).loop = true
@@ -390,7 +361,6 @@ func _set_loop(res: AudioStream) -> void:
 			w.loop_end = frames
 
 
-## Synthesizes a sound by name (the sample-making functions are below).
 func _build(sound: String) -> AudioStream:
 	match sound:
 		"ping": return _wav(_ping())
@@ -438,7 +408,6 @@ func _build(sound: String) -> AudioStream:
 	return _wav(PackedFloat32Array([0.0]))
 
 
-## Packs float samples (-1..1) into a 16-bit WAV stream.
 func _wav(s: PackedFloat32Array, loop: bool = false, rate: int = RATE) -> AudioStreamWAV:
 	var data := PackedByteArray()
 	data.resize(s.size() * 2)
@@ -458,19 +427,17 @@ func _wav(s: PackedFloat32Array, loop: bool = false, rate: int = RATE) -> AudioS
 	return w
 
 
-## An empty (silent) sample buffer of the given length.
 func _buf(seconds: float, rate: int = RATE) -> PackedFloat32Array:
 	var s := PackedFloat32Array()
 	s.resize(int(seconds * rate))
 	return s
 
 
-## One random white-noise sample between -1 and 1.
 func _noise() -> float:
 	return randf() * 2.0 - 1.0
 
 
-## Scales a sound so its loudest sample is `peak` (keeps the mix predictable).
+## Normalize to a peak so synthesized cues stay at predictable levels in the mix.
 func _normalize(s: PackedFloat32Array, peak: float) -> PackedFloat32Array:
 	var m := 0.0
 	for v in s:
@@ -482,7 +449,7 @@ func _normalize(s: PackedFloat32Array, peak: float) -> PackedFloat32Array:
 	return s
 
 
-## Crossfades the last `fade` samples into the start so a noise loop has no click.
+## Crossfade the loop boundary to prevent a click.
 func _loopify(s: PackedFloat32Array, fade: int) -> PackedFloat32Array:
 	var n := s.size() - fade
 	var out := s.slice(0, n)
@@ -492,7 +459,7 @@ func _loopify(s: PackedFloat32Array, fade: int) -> PackedFloat32Array:
 	return out
 
 
-## A small Schroeder reverb baked into a sound: 4 damped combs, 2 allpasses.
+## Bake a Schroeder reverb into short cues that need their own cave tail.
 func _reverb(dry: PackedFloat32Array, tail: float, wet: float, rate: int = RATE) -> PackedFloat32Array:
 	var dn := dry.size()
 	var n := dn + int(tail * rate)
@@ -549,7 +516,6 @@ func _reverb(dry: PackedFloat32Array, tail: float, wet: float, rate: int = RATE)
 	return out
 
 
-## Pitch sweep with exponential decay plus a noise click: pings, drips, clicks.
 func _sweep(sec: float, f0: float, f1: float, sweep: float, decay: float, amp: float, click: float) -> PackedFloat32Array:
 	var s := _buf(sec)
 	var phase := 0.0
@@ -564,7 +530,7 @@ func _sweep(sec: float, f0: float, f1: float, sweep: float, decay: float, amp: f
 	return s
 
 
-## The hero sound: a bright falling sonar ping with a shimmer and a soft body.
+## Give the main ping a bright sweep so it stands out over cave ambience.
 func _ping() -> PackedFloat32Array:
 	var s := _sweep(0.9, 2200.0, 700.0, 3.0, 7.0, 0.7, 0.28)
 	var phase := 0.0
@@ -579,7 +545,6 @@ func _ping() -> PackedFloat32Array:
 	return s
 
 
-## A plain footstep on stone.
 func _step() -> PackedFloat32Array:
 	var s := _buf(0.14)
 	var lp := 0.0
@@ -592,7 +557,6 @@ func _step() -> PackedFloat32Array:
 	return s
 
 
-## Hollow knock of a boot on old planks.
 func _step_wood() -> PackedFloat32Array:
 	var s := _buf(0.2)
 	var lp := 0.0
@@ -607,7 +571,7 @@ func _step_wood() -> PackedFloat32Array:
 	return s
 
 
-## Crunchy gravel: a cluster of tiny grains.
+## Layer short grains to make the gravel step crunch.
 func _step_gravel() -> PackedFloat32Array:
 	var s := _buf(0.22)
 	var grain := 0.0
@@ -624,7 +588,6 @@ func _step_gravel() -> PackedFloat32Array:
 	return s
 
 
-## A foot in shallow water: splash plus a rising bloop.
 func _step_water() -> PackedFloat32Array:
 	var s := _buf(0.32)
 	var lp := 0.0
@@ -640,14 +603,12 @@ func _step_water() -> PackedFloat32Array:
 	return s
 
 
-## A body hitting stone: landing, bumping into a wall.
 func _thud(sec: float, freq: float, decay: float) -> PackedFloat32Array:
 	var s := _buf(sec)
 	var lp := 0.0
 	for i in s.size():
 		var t := float(i) / RATE
 		lp += (_noise() - lp) * 0.08
-		# The pitch starts a bit high and drops quickly.
 		var pitch_drop := 1.0 + 0.6 * exp(-t * 30.0)
 		var v := sin(TAU * freq * t * pitch_drop) * exp(-t * decay)
 		var rumble := lp * 2.5 * exp(-t * decay * 1.5)
@@ -655,7 +616,6 @@ func _thud(sec: float, freq: float, decay: float) -> PackedFloat32Array:
 	return s
 
 
-## Menu hover: a tiny soft blip.
 func _ui_hover() -> PackedFloat32Array:
 	var s := _buf(0.06)
 	for i in s.size():
@@ -665,7 +625,6 @@ func _ui_hover() -> PackedFloat32Array:
 	return s
 
 
-## Menu click: a quick falling click with a short ring.
 func _ui_click() -> PackedFloat32Array:
 	var s := _buf(0.3)
 	for i in s.size():
@@ -677,7 +636,6 @@ func _ui_click() -> PackedFloat32Array:
 	return s
 
 
-## Two soft falling tones.
 func _ui_back() -> PackedFloat32Array:
 	var s := _buf(0.24)
 	for i in s.size():
@@ -691,12 +649,10 @@ func _ui_back() -> PackedFloat32Array:
 	return s
 
 
-## One heartbeat thump (standard pitch and decay).
 func _thump(t: float, start: float, amp: float) -> float:
 	return _thump_at(t, start, amp, 52.0, 16.0)
 
 
-## One low thump that starts at `start` seconds.
 func _thump_at(t: float, start: float, amp: float, freq: float, decay: float) -> float:
 	var u := t - start
 	if u < 0.0:
@@ -704,7 +660,6 @@ func _thump_at(t: float, start: float, amp: float, freq: float, decay: float) ->
 	return sin(TAU * freq * u) * exp(-u * decay) * minf(u * 300.0, 1.0) * amp
 
 
-## A fast "lub-dub" heartbeat.
 func _heartbeat() -> PackedFloat32Array:
 	var s := _buf(0.6)
 	for i in s.size():
@@ -713,7 +668,7 @@ func _heartbeat() -> PackedFloat32Array:
 	return s
 
 
-## After a near miss: deeper, softer, slower.
+## Use a slower, deeper heartbeat to give the player relief after a near miss.
 func _heartbeat_slow() -> PackedFloat32Array:
 	var s := _buf(1.0)
 	for i in s.size():
@@ -722,7 +677,7 @@ func _heartbeat_slow() -> PackedFloat32Array:
 	return s
 
 
-## Low cave drone. Every frequency fits a whole number of cycles in 6 s so it loops cleanly.
+## Fit whole cycles of every drone frequency into the buffer for a seamless loop.
 func _drone() -> PackedFloat32Array:
 	var r := LOW_RATE
 	var s := _buf(6.0, r)
@@ -737,7 +692,7 @@ func _drone() -> PackedFloat32Array:
 	return s
 
 
-## Slow, wet creature breathing: inhale, pause, growling exhale. Silent at both ends so it loops.
+## Bring the breath to silence at both ends so the loop joins cleanly.
 func _breath() -> PackedFloat32Array:
 	var r := LOW_RATE
 	var s := _buf(3.0, r)
@@ -758,7 +713,6 @@ func _breath() -> PackedFloat32Array:
 	return s
 
 
-## Wind moaning down the exit shaft: resonant noise with slow gusts.
 func _wind() -> PackedFloat32Array:
 	var r := LOW_RATE
 	var s := _buf(8.0, r)
@@ -767,7 +721,6 @@ func _wind() -> PackedFloat32Array:
 	for i in s.size():
 		var t := float(i) / r
 		var gust := 0.55 + 0.3 * sin(TAU * 0.13 * t) + 0.15 * sin(TAU * 0.37 * t + 1.3)
-		# Filter frequency follows the gusts (state-variable filter below).
 		var center_freq := 380.0 + 520.0 * gust
 		var f := 2.0 * sin(PI * center_freq / r)
 		low += f * band
@@ -777,7 +730,6 @@ func _wind() -> PackedFloat32Array:
 	return _loopify(s, int(0.6 * r))
 
 
-## Morning birds for the ending: short chirpy phrases over soft air.
 func _birdsong() -> PackedFloat32Array:
 	var r := BIRD_RATE
 	var s := _buf(9.0, r)
@@ -811,7 +763,6 @@ func _birdsong() -> PackedFloat32Array:
 	return _loopify(s, int(0.6 * r))
 
 
-## Old cassette: hiss, flutter, faint mains hum and the odd crackle.
 func _tape_hiss() -> PackedFloat32Array:
 	var s := _buf(4.5)
 	var lp := 0.0
@@ -831,14 +782,13 @@ func _tape_hiss() -> PackedFloat32Array:
 	return _loopify(s, int(0.5 * RATE))
 
 
-## Shepard tone: octave-spaced partials that rise forever under a fixed bell
-## curve. Each partial rises exactly one octave per period and `cycles`
-## (f_min * period / ln 2) is a whole number, so the loop is seamless.
+## Fade octave-spaced tones through a fixed volume curve to make the pitch seem to rise forever.
+## Each partial moves exactly one octave per period; whole cycles keep the loop seamless.
 func _shepard() -> PackedFloat32Array:
 	var r := SHEPARD_RATE
 	var period := 8.0
 	var octaves := 6
-	var cycles := 317.0  # f_min ~27.5 Hz
+	var cycles := 317.0  # Whole cycles; this puts the lowest frequency near 27.5 Hz.
 	var s := _buf(period, r)
 	var speeds: Array[float] = []
 	for k in octaves:
@@ -859,7 +809,6 @@ func _shepard() -> PackedFloat32Array:
 	return s
 
 
-## Getting caught: dissonant cluster, noise burst and a low hit.
 func _sting() -> PackedFloat32Array:
 	var s := _buf(1.4)
 	var freqs: Array[float] = [196.0, 207.6, 293.7, 415.3, 587.3]
@@ -876,7 +825,6 @@ func _sting() -> PackedFloat32Array:
 	return s
 
 
-## Starts hunting: a sharp intake, then a fluttering rasp over a rising snarl.
 func _hiss() -> PackedFloat32Array:
 	var s := _buf(1.1)
 	var lp := 0.0
@@ -899,7 +847,6 @@ func _hiss() -> PackedFloat32Array:
 	return s
 
 
-## A sleeping Listener waking up.
 func _shriek() -> PackedFloat32Array:
 	var s := _buf(1.2)
 	var phase := 0.0
@@ -915,7 +862,6 @@ func _shriek() -> PackedFloat32Array:
 	return s
 
 
-## Gives up: a long, low, disappointed exhale.
 func _exhale() -> PackedFloat32Array:
 	var r := LOW_RATE
 	var s := _buf(1.8, r)
@@ -933,7 +879,6 @@ func _exhale() -> PackedFloat32Array:
 	return s
 
 
-## Searching: three quick wet sniffs.
 func _sniff() -> PackedFloat32Array:
 	var s := _buf(0.75)
 	var lp := 0.0
@@ -952,7 +897,6 @@ func _sniff() -> PackedFloat32Array:
 	return s
 
 
-## A Listener's footstep: a heavy thud, then the foot drags across stone.
 func _drag_step() -> PackedFloat32Array:
 	var r := LOW_RATE
 	var s := _buf(0.6, r)
@@ -974,7 +918,7 @@ func _drag_step() -> PackedFloat32Array:
 	return s
 
 
-## "...you..." whispered: formant-filtered breath gliding from "y" to "oo".
+## Shift the breath's formants from "y" to "oo" to suggest a word without a voice sample.
 func _whisper_name() -> PackedFloat32Array:
 	var s := _buf(1.4)
 	var l1 := 0.0
@@ -1001,8 +945,7 @@ func _whisper_name() -> PackedFloat32Array:
 	return s
 
 
-## The player out of breath: a quick ragged "hih" inhale, then a heavy "haa"
-## exhale through an open human mouth (vowel formants, no growl).
+## Use vowel formants to distinguish the player's pant from the creature's growl.
 func _pant() -> PackedFloat32Array:
 	var s := _buf(0.55)
 	var l1 := 0.0
@@ -1014,7 +957,6 @@ func _pant() -> PackedFloat32Array:
 	for i in s.size():
 		var t := float(i) / RATE
 		var exhaling := smoothstep(0.17, 0.24, t)
-		# Inhale is a tighter, higher "hih"; exhale opens up into "haa".
 		var k1 := 2.0 * sin(PI * lerpf(420.0, 760.0, exhaling) / RATE)
 		var k2 := 2.0 * sin(PI * lerpf(2000.0, 1250.0, exhaling) / RATE)
 		var x := _noise()
@@ -1026,7 +968,7 @@ func _pant() -> PackedFloat32Array:
 		b2 += k2 * h2
 		hp += (x - hp) * 0.55
 		if i % 160 == 0:
-			rag = randf_range(0.7, 1.0)  # ragged, uneven airflow
+			rag = randf_range(0.7, 1.0)
 		var inhale := 0.0
 		if t < 0.17:
 			inhale = sin(PI * t / 0.17) * 0.45
@@ -1035,7 +977,7 @@ func _pant() -> PackedFloat32Array:
 	return s
 
 
-## A rope under strain: irregular stick-slip pulses ringing a woody resonance.
+## Vary the stick-slip pulses so the strained rope sounds uneven.
 func _rope_creak() -> PackedFloat32Array:
 	var s := _buf(1.3)
 	var low := 0.0
@@ -1046,7 +988,6 @@ func _rope_creak() -> PackedFloat32Array:
 		var x := 0.0
 		if t >= next_pulse:
 			x = randf_range(0.6, 1.0)
-			# Stick-slip: the pulse rate wanders between ~25 and ~70 per second.
 			var wander := 45.0 * absf(sin(TAU * 0.8 * t + 0.4))
 			var pulses_per_second := 25.0 + wander + randf_range(-6.0, 6.0)
 			next_pulse = t + 1.0 / pulses_per_second
@@ -1061,7 +1002,6 @@ func _rope_creak() -> PackedFloat32Array:
 	return s
 
 
-## The rope giving way: a sharp crack, a whip-like falling whine, fibres fraying.
 func _rope_snap() -> PackedFloat32Array:
 	var s := _buf(0.8)
 	var lp := 0.0
@@ -1080,8 +1020,7 @@ func _rope_snap() -> PackedFloat32Array:
 	return s
 
 
-## A heavy body (and the lantern) hitting stone: deep thud, crack, debris and
-## the tinkle of broken lantern glass, with a short baked-in cave tail.
+## Layer the glass and debris over the thud so the impact also reads as the lantern breaking.
 func _impact() -> PackedFloat32Array:
 	var s := _buf(1.3)
 	var lp := 0.0
@@ -1111,7 +1050,6 @@ func _impact() -> PackedFloat32Array:
 	return _reverb(s, 0.9, 0.35)
 
 
-## Grit trickling down from the ceiling.
 func _dust() -> PackedFloat32Array:
 	var s := _buf(1.6)
 	var lp := 0.0
@@ -1128,7 +1066,7 @@ func _dust() -> PackedFloat32Array:
 	return s
 
 
-## Checkpoint: a warm bell chord with a baked-in reverb tail.
+## Bake the reverb tail into the checkpoint chord so it carries on its own.
 func _chime() -> PackedFloat32Array:
 	var s := _buf(1.2)
 	var notes: Array[float] = [523.25, 659.25, 783.99, 1046.5]
@@ -1146,7 +1084,6 @@ func _chime() -> PackedFloat32Array:
 	return _reverb(s, 1.6, 0.6)
 
 
-## Echo crystal: a glassy, shimmering arpeggio.
 func _crystal() -> PackedFloat32Array:
 	var s := _buf(1.0)
 	var notes: Array[float] = [1318.5, 1760.0, 2093.0, 2637.0]
@@ -1157,14 +1094,13 @@ func _crystal() -> PackedFloat32Array:
 			var u := t - float(k) * 0.05
 			if u > 0.0:
 				var f := notes[k]
-				# Two almost-equal tones beat against each other: the shimmer.
+				# Two nearby frequencies beat against each other to make the crystal shimmer.
 				var pair := sin(TAU * f * u) + sin(TAU * f * 1.003 * u)
 				v += pair * exp(-u * 4.0) * minf(u * 400.0, 1.0)
 		s[i] = v * 0.1 * (1.0 - smoothstep(0.85, 1.0, t))
 	return _reverb(s, 1.2, 0.7)
 
 
-## A pebble bouncing off stone.
 func _pebble() -> PackedFloat32Array:
 	var s := _buf(0.16)
 	for i in s.size():
@@ -1177,7 +1113,6 @@ func _pebble() -> PackedFloat32Array:
 	return s
 
 
-## Scooping up a handful of stones.
 func _pickup_pebbles() -> PackedFloat32Array:
 	var s := _buf(0.5)
 	var starts: Array[float] = [0.0, 0.07, 0.12, 0.2, 0.27]
@@ -1193,26 +1128,22 @@ func _pickup_pebbles() -> PackedFloat32Array:
 				var clack_low := sin(TAU * 900.0 * p * u) * exp(-u * 45.0) * 0.25
 				var clack := clack_high + clack_low
 				var tick := _noise() * exp(-u * 500.0) * 0.4
-				# Each later stone is a little quieter.
 				v += (clack + tick) * (1.0 - 0.12 * k)
 		s[i] = v
 	return s
 
 
-## Voice log recorder: two mechanical clicks, then the tape motor spins up.
+## Two clicks and the tape motor make the voice log read as a recorder switching on.
 func _recorder_click() -> PackedFloat32Array:
 	var s := _buf(0.55)
 	var lp := 0.0
 	for i in s.size():
 		var t := float(i) / RATE
-		# First click.
 		var v := sin(TAU * 1150.0 * t) * exp(-t * 90.0) * 0.5 + _noise() * exp(-t * 350.0) * 0.5
-		# Second click, 0.09 s later.
 		var u := t - 0.09
 		if u >= 0.0:
 			v += sin(TAU * 700.0 * u) * exp(-u * 70.0) * 0.45 + _noise() * exp(-u * 300.0) * 0.35
 		lp += (_noise() - lp) * 0.1
-		# The tape motor whirring.
 		var motor := sin(TAU * 118.0 * t + sin(TAU * 6.0 * t) * 0.6) * 0.12
 		var whir := motor + lp * 0.15
 		var whir_env := smoothstep(0.12, 0.3, t) * (1.0 - smoothstep(0.38, 0.55, t))
@@ -1220,7 +1151,6 @@ func _recorder_click() -> PackedFloat32Array:
 	return s
 
 
-## Something dragging across stone, somewhere in the dark.
 func _scrape() -> PackedFloat32Array:
 	var s := _buf(1.2)
 	var lp := 0.0
@@ -1233,7 +1163,6 @@ func _scrape() -> PackedFloat32Array:
 	return s
 
 
-## Two knocks on stone.
 func _knock() -> PackedFloat32Array:
 	var s := _buf(0.6)
 	for i in s.size():
@@ -1250,7 +1179,6 @@ func _knock() -> PackedFloat32Array:
 	return s
 
 
-## A short scratch of chalk on rock.
 func _chalk() -> PackedFloat32Array:
 	var s := _buf(0.25)
 	var lp := 0.0

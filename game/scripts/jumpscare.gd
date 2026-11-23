@@ -1,6 +1,6 @@
 extends TextureRect
-## The rendered Blender attack, packed as an atlas for native and web builds.
-## Starts at the recoil so a catch does not replay the quiet two-second setup.
+## Use a rendered atlas for the same attack on desktop and web.
+## Start at the recoil so a catch skips the quiet setup.
 signal finished
 const SHEET = preload("res://assets/jumpscare/listener_attack.png")
 const SOUND = preload("res://assets/jumpscare/listener_attack.wav")

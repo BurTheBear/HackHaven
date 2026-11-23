@@ -1,7 +1,5 @@
 extends RefCounted
-## Shared UI look and helpers: colors, chalk-style labels and buttons, key
-## names for prompts, key rebinding save/load. Use with
-## `const Style = preload("res://scripts/ui_style.gd")`.
+## Share fonts, focus styles, and binding labels so menus and prompts stay consistent.
 
 const FONT: Font = preload("res://assets/fonts/Redaction50-Regular.ttf")
 const CYAN := Color(0.239, 0.961, 1.0)
@@ -25,10 +23,8 @@ const ACTION_NAMES := {
 
 static var _keys_loaded := false
 static var _spaced: FontVariation
-## True when the last input came from a controller (prompts show pad buttons).
 static var using_pad := false
 
-## Letter-spaced version of the default font, for titles and menu items.
 static func spaced_font() -> FontVariation:
 	if _spaced == null:
 		_spaced = FontVariation.new()
@@ -37,7 +33,6 @@ static func spaced_font() -> FontVariation:
 	return _spaced
 
 
-## Makes a text label with the game font, a size, a color and a dark outline.
 static func label(text: String, size: int, color: Color = TEXT, align: HorizontalAlignment = HORIZONTAL_ALIGNMENT_CENTER) -> Label:
 	var l := Label.new()
 	l.text = text
@@ -54,13 +49,11 @@ static func label(text: String, size: int, color: Color = TEXT, align: Horizonta
 	return l
 
 
-## Makes a control fill its whole parent. Returns the same control.
 static func full_rect(c: Control) -> Control:
 	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	return c
 
 
-## A rounded, filled background box with padding.
 static func box(color: Color, radius: int = 4, pad: int = 12) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = color
@@ -72,7 +65,6 @@ static func box(color: Color, radius: int = 4, pad: int = 12) -> StyleBoxFlat:
 	return s
 
 
-## Flat, chalk-looking menu button (no box). Focus = white, idle = dim cyan.
 static func chalk_button(text: String, size: int = 30) -> Button:
 	var b := Button.new()
 	b.text = text
@@ -89,14 +81,13 @@ static func chalk_button(text: String, size: int = 30) -> Button:
 	b.add_theme_color_override("font_hover_pressed_color", Color.WHITE)
 	b.add_theme_color_override("font_outline_color", Color(0.24, 0.96, 1.0, 0.18))
 	b.add_theme_constant_override("outline_size", 6)
-	# No background box in any state.
 	var empty := StyleBoxEmpty.new()
 	b.add_theme_stylebox_override("normal", empty)
 	b.add_theme_stylebox_override("hover", empty)
 	b.add_theme_stylebox_override("pressed", empty)
 	b.add_theme_stylebox_override("hover_pressed", empty)
 	b.add_theme_stylebox_override("disabled", empty)
-	# Focus: a thin chalk underline instead of Godot's default box.
+	# Use a thin underline instead of Godot's focus box to match the chalk lettering.
 	var focus := StyleBoxFlat.new()
 	focus.bg_color = Color(0.0, 0.0, 0.0, 0.0)
 	focus.border_color = Color(1.0, 1.0, 1.0, 0.35)
@@ -106,7 +97,6 @@ static func chalk_button(text: String, size: int = 30) -> Button:
 	return b
 
 
-## Smaller boxed button for settings rows and dialogs.
 static func small_button(text: String, size: int = 20) -> Button:
 	var b := Button.new()
 	b.text = text
@@ -129,9 +119,8 @@ static func small_button(text: String, size: int = 20) -> Button:
 	return b
 
 
-## Chains focus neighbours top-to-bottom (wrapping) for keyboard / controller.
 static func link_focus(controls: Array) -> void:
-	# Only visible controls take part.
+	# Exclude hidden controls so navigation can't focus an unavailable item.
 	var list: Array[Control] = []
 	for item in controls:
 		if not (item is Control):
@@ -141,7 +130,6 @@ static func link_focus(controls: Array) -> void:
 			list.append(control)
 	var count: int = list.size()
 	for i in range(count):
-		# The one above the first is the last, and the one below the last is the first.
 		var prev_index: int = i - 1
 		if prev_index < 0:
 			prev_index = count - 1
@@ -157,7 +145,6 @@ static func link_focus(controls: Array) -> void:
 		current.focus_next = current.get_path_to(next)
 
 
-## "3:07", or "3:07.4" with tenths.
 static func format_time(seconds: float, tenths: bool = false) -> String:
 	var t: float = maxf(seconds, 0.0)
 	var whole_seconds: int = int(t)
@@ -171,7 +158,6 @@ static func format_time(seconds: float, tenths: bool = false) -> String:
 
 # ---------------------------------------------------------------- Key names
 
-## Short readable name of one input event ("Q", "LMB", "A", "LT", ...).
 static func event_name(ev: InputEvent) -> String:
 	if ev is InputEventKey:
 		var key: InputEventKey = ev
@@ -212,13 +198,12 @@ static func event_name(ev: InputEvent) -> String:
 	return "?"
 
 
-## "[Q]" or "[LMB / Space]" for the current device.
 static func key_name(action: String) -> String:
 	if not InputMap.has_action(action):
 		return ""
 	var names := PackedStringArray()
 	for ev in InputMap.action_get_events(action):
-		# Only show buttons for the device the player is using.
+		# Show only the bindings for the active device to keep prompts short.
 		if _is_pad(ev) != using_pad:
 			continue
 		var event_text: String = event_name(ev)
@@ -233,7 +218,6 @@ static func key_name(action: String) -> String:
 
 # ---------------------------------------------------------------- Rebinding
 
-## True for controller buttons and sticks.
 static func _is_pad(ev: InputEvent) -> bool:
 	if ev is InputEventJoypadButton:
 		return true
@@ -242,14 +226,13 @@ static func _is_pad(ev: InputEvent) -> bool:
 	return false
 
 
-## The key's physical code, or its normal keycode if it has no physical one.
+## Fall back to the logical keycode if the event has no physical keycode.
 static func _key_code(key: InputEventKey) -> int:
 	if key.physical_keycode != 0:
 		return int(key.physical_keycode)
 	return int(key.keycode)
 
 
-## Turns a key / mouse event into a small dictionary for the save file.
 static func _encode(ev: InputEvent) -> Dictionary:
 	if ev is InputEventKey:
 		var key: InputEventKey = ev
@@ -260,7 +243,6 @@ static func _encode(ev: InputEvent) -> Dictionary:
 	return {}
 
 
-## Turns a saved dictionary back into an input event (null if unknown).
 static func _decode(d: Dictionary) -> InputEvent:
 	match str(d.get("type", "")):
 		"key":
@@ -274,7 +256,7 @@ static func _decode(d: Dictionary) -> InputEvent:
 	return null
 
 
-## Loads user://keys.cfg once per session (keyboard / mouse only; pad stays).
+## Load remapped keys and mouse buttons once; keep the project bindings for controllers.
 static func load_keys() -> void:
 	if _keys_loaded:
 		return
@@ -290,11 +272,9 @@ static func load_keys() -> void:
 		var list: Variant = cfg.get_value("keys", action, [])
 		if not (list is Array):
 			continue
-		# Remove the old keyboard / mouse bindings (controller ones stay).
 		for ev in InputMap.action_get_events(action):
 			if not _is_pad(ev):
 				InputMap.action_erase_event(action, ev)
-		# Add the saved ones.
 		for saved in list:
 			if not (saved is Dictionary):
 				continue
@@ -303,7 +283,6 @@ static func load_keys() -> void:
 				InputMap.action_add_event(action, new_event)
 
 
-## Writes every keyboard / mouse binding to user://keys.cfg.
 static func save_keys() -> void:
 	var cfg := ConfigFile.new()
 	for action in REBINDABLE:
@@ -320,11 +299,10 @@ static func save_keys() -> void:
 	cfg.save(KEYS_PATH)
 
 
-## Replaces the action's first keyboard / mouse binding with `ev`.
 static func rebind(action: String, ev: InputEvent) -> void:
 	if not InputMap.has_action(action):
 		return
-	# Make a clean copy of the event (only the key or mouse button).
+	# Copy only the binding so transient event state isn't saved.
 	var encoded: Dictionary = _encode(ev)
 	var fresh: InputEvent = _decode(encoded)
 	if fresh == null:
@@ -346,13 +324,11 @@ static func rebind(action: String, ev: InputEvent) -> void:
 	save_keys()
 
 
-## Back to the key bindings from project.godot.
 static func reset_keys() -> void:
 	InputMap.load_from_project_settings()
 	save_keys()
 
 
-## First keyboard / mouse binding, for the settings list.
 static func primary_name(action: String) -> String:
 	if not InputMap.has_action(action):
 		return "-"

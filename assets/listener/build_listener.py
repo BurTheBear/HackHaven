@@ -51,7 +51,7 @@ def tube(name,pts,radii,mat,bn,sides=9):
  return objmesh(name,vs,fs,mat,bn)
 
 def smoothpath(ctrl,steps=5):
- # Catmull-Rom, for intentionally shaped tendons and bone arcs.
+ # Use Catmull-Rom to keep the tendons and bone arcs smooth through the sculpted control points.
  out=[]; arr=[Vector(ctrl[0])]+[Vector(p) for p in ctrl]+[Vector(ctrl[-1])]
  for i in range(1,len(arr)-2):
   a,b,c,d=arr[i-1:i+3]
@@ -69,7 +69,7 @@ def ell(name,loc,scale,mat,bn,seg=16,rings=10):
   a=pi*i/rings
   for j in range(seg):
    b=2*pi*j/seg
-   # subtle skin irregularity; no perfectly spherical primitive finish
+   # Break up the perfect sphere so the skin doesn't look like a primitive.
    w=1+.025*sin(j*3+i*2)
    vs.append((loc[0]+scale[0]*sin(a)*cos(b)*w,loc[1]+scale[1]*sin(a)*sin(b)*w,loc[2]+scale[2]*cos(a)))
  for i in range(rings):
@@ -77,7 +77,6 @@ def ell(name,loc,scale,mat,bn,seg=16,rings=10):
    a=i*seg+j;b=i*seg+(j+1)%seg;fs.append((a,b,b+seg,a+seg))
  return objmesh(name,vs,fs,mat,bn)
 
-# Narrow pelvis and continuous, forward-curved torso.
 zs=[1.15,1.23,1.37,1.5,1.65,1.8,1.94,2.05,2.12]
 width=[.16,.25,.22,.205,.27,.36,.4,.31,.14]
 depth=[.13,.18,.15,.13,.17,.205,.21,.17,.11]
@@ -92,12 +91,11 @@ for i in range(len(zs)-1):
   a=i*32+j;b=i*32+(j+1)%32;faces.append((a,b,b+32,a+32))
 faces.extend([tuple(reversed(range(32))),tuple((len(zs)-1)*32+j for j in range(32))])
 body=objmesh('Continuous flayed torso',verts,faces,skin,'chest')
-# Blend torso across the pelvis and chest, for a breathing rig.
+# Blend the torso into the pelvis and chest so the breathing rig can deform it continuously.
 body.vertex_groups.clear(); gp=body.vertex_groups.new(name='pelvis');gc=body.vertex_groups.new(name='chest')
 for i,v in enumerate(body.data.vertices):
  w=max(0,min(1,(v.co.z-1.25)/.55));gp.add([i],1-w,'REPLACE');gc.add([i],w,'REPLACE')
 
-# Exposed sternum, floating ribs, and their recessed red membranes.
 arc('Sternum keel',[(0,-.14,1.46),(0,-.24,1.72),(0,-.25,1.99)],.047,.06,bone,'chest',10)
 for s in [-1,1]:
  for i in range(7):
@@ -108,18 +106,15 @@ for s in [-1,1]:
  arc('Clavicle',[(s*.015,-.18,2.0),(s*.2,-.2,2.08),(s*.4,-.035,2.03)],.048,.063,bone,'chest',10)
  arc('Iliac crest',[(s*.035,-.055,1.28),(s*.22,-.07,1.33),(s*.29,.1,1.21)],.04,.025,bone,'pelvis',10)
  arc('Abdominal cord',[(s*.17,-.10,1.22),(s*.12,-.145,1.4),(s*.19,-.15,1.58)],.025,.017,scar,'chest')
-# Spinal vertebrae with backward hooks.
 for i in range(13):
  z=1.25+i*.072; y=.22 if z>1.65 else .2
  ell('Dorsal vertebra %02d'%i,(0,y,z),(.075,.067,.045),bone,'chest' if z>1.45 else 'pelvis',12,6)
  if i%2==0:arc('Spinous hook',[(0,y,z),(0,y+.14,z+.025),(0,y+.17,z+.11)],.045,.002,bone,'chest',7)
-# Taut bent neck with exposed tendons, carrying no eyes.
 arc('Swan neck',[(0,.0,2.03),(0,.04,2.18),(0,-.02,2.36),(0,-.11,2.47)],.115,.14,skin,'neck',16,6)
 for s in [-1,1]:
  arc('Neck tendon',[(s*.16,-.11,2.0),(s*.1,-.105,2.2),(s*.13,-.2,2.4)],.025,.018,scar,'neck')
 
-# Head: deeply cupped, eyeless acoustic funnel. Front is -Y.
-# Ring profile turns inward and backwards to a dark throat.
+# Keep the acoustic funnel eyeless and facing Blender -Y.
 N=64
 profiles=[(.33,.45,-.13),(.40,.51,-.33),(.355,.46,-.43),(.28,.36,-.34),(.19,.25,-.17),(.12,.17,-.025)]
 vs=[];fs=[]
@@ -131,32 +126,28 @@ for k in range(len(profiles)-1):
  for j in range(N):
   a=k*N+j;b=k*N+(j+1)%N;fs.append((a,b,b+N,a+N))
 head=objmesh('Acoustic crown • continuous concave shell',vs,fs,bone,'head')
-# Recessed dark aperture and fleshy concentric sphincters.
 ell('Throat darkness',(0,.018,2.59),(.125,.035,.175),black,'head',24,12)
 for k in range(3):
  pts=[]
  for j in range(49):
   a=2*pi*j/48;pts.append(((.12+k*.024)*cos(a),-.045-k*.045,2.59+(.17+k*.031)*sin(a)))
  tube('Throat fold %d'%k,pts,.018,flesh,'head',7)
-# Radial membrane ridges: sound funnels, with small carved cartilage plates.
 for j in range(24):
  a=2*pi*j/24
  ctrl=[]
  for r,y in [(.97,-.402),(.74,-.32),(.48,-.18),(.36,-.09)]:
   ctrl.append((.36*r*cos(a),y,2.59+.47*r*sin(a)))
  arc('Radial lamella %02d'%j,ctrl,.012,.006,scar if j%3 else flesh,'head',6,4)
-# Irregular thin teeth point into the cavity rather than forming a human grin.
+# Point the teeth inward so the cavity doesn't read as a human grin.
 for j in range(29):
  a=2*pi*j/29; length=.045+random.random()*.048
  x=.185*cos(a);z=2.59+.25*sin(a);y=-.19
  arc('Vestigial tooth %02d'%j,[(x,y,z),(x*.9,y-.035,z-.035*sin(a)),(x*(1-length/.19),y-.01,z-length*sin(a))],.012,0.001,tooth,'head',6,3)
-# Paired swept hearing sails, each open with sculpted folds.
 for s in [-1,1]:
- # outer helix, silhouette taller on the left
  high=.09 if s==-1 else 0
  ctrl=[(s*.26,-.15,2.35),(s*.55,-.02,2.52),(s*.73,.08,2.88),(s*.58,.05,3.26+high),(s*.38,-.12,2.95)]
  arc('Auricle outer helix',ctrl,.055,.012,bone,'head',10,7)
- # A radial fan follows the actual helix, leaving no rectangular cut edges.
+ # Follow the outer helix with the fan so the sail has no rectangular edges.
  outer=smoothpath(ctrl,7)
  anchor=(s*.30,-.09,2.72)
  v=[anchor]+outer
@@ -166,13 +157,11 @@ for s in [-1,1]:
  for k in [5,10,15,20,25]:
   tip=outer[k]
   arc('Sail cartilage ridge',[anchor,((anchor[0]+tip[0])*.5,-.075,(anchor[2]+tip[2])*.5),tip],.013,.004,bone,'head',6,4)
- # rear skull plating
  ell('Occipital plate',(s*.21,.03,2.64),(.155,.19,.33),skin,'head',16,10)
-# Collar plates prevent the skull floating above its neck.
+# Add collar plates so the skull looks connected to the neck.
 arc('Jaw anchor L',[(-.27,-.15,2.27),(-.18,-.04,2.2),(0,.02,2.28)],.045,.026,bone,'head')
 arc('Jaw anchor R',[(.27,-.15,2.27),(.18,-.04,2.2),(0,.02,2.28)],.045,.026,bone,'head')
 
-# Two long arms with sculpted muscle sleeves and four articulated-looking fingers.
 landmarks={}
 for s,side in [(-1,'L'),(1,'R')]:
  shoulder=(s*.39,.005,2.02); elbow=(s*.61,.04,1.48+(0.06 if s==1 else 0)); wrist=(s*.72,-.15,.91); palm=(s*.74,-.21,.77)
@@ -186,7 +175,6 @@ for s,side in [(-1,'L'),(1,'R')]:
  arc('Exposed ulna',[(s*.64,-.04,1.45),(s*.69,-.1,1.2),(s*.72,-.19,.94)],.031,.021,bone,fn,8)
  arc('Forearm sinew',[(s*.6,-.04,1.49),(s*.65,-.14,1.2),wrist],.018,.012,flesh,fn,7)
  ell('Palm',palm,(.091,.055,.15),skin,hn,14,10)
- # thumb and three long fingers with hooked keratin tips
  for j in range(4):
   x=s*(.66+j*.052); z=.79+(.025 if j==0 else 0); yy=-.235
   endz=.39+abs(j-1.5)*.045
@@ -194,7 +182,6 @@ for s,side in [(-1,'L'),(1,'R')]:
   arc('Digit %s %d'%(side,j),ctrl,.025,.007,skin,hn,8,5)
   arc('Finger dorsal tendon',[(x,yy-.04,z),(x+s*.015,yy-.062,.61),(x,yy-.13,endz+.02)],.009,.004,bone,hn,6,4)
   arc('Hooked nail',[(x,yy-.12,endz+.02),(x-s*.015,yy-.18,endz+.055),(x-s*.02,yy-.2,endz+.11)],.017,.001,black,hn,7,4)
- # Digitigrade legs. Long shins, hind hock, three toes.
  hip=(s*.19,.08,1.23);knee=(s*.29,-.14,.79);hock=(s*.28,.19,.31);ankle=(s*.28,-.02,.09)
  landmarks['leg'+side]=(hip,knee,hock,ankle)
  tn='thigh.'+side;sn='shin.'+side;ft='foot.'+side
@@ -209,7 +196,6 @@ for s,side in [(-1,'L'),(1,'R')]:
   x=s*.28+(j-1)*.055
   arc('Ground talon',[(x,.0,.095),(x,-.16,.065),(x+(j-1)*.02,-.26,.035)],.033,.006,bone,ft,8,5)
   arc('Toe keratin',[(x,-.17,.063),(x+(j-1)*.02,-.26,.035),(x+(j-1)*.025,-.29,.018)],.021,.001,black,ft,7,3)
-# Asymmetric shoulder bristles and surface creases.
 for s in [-1,1]:
  for j in range(4):
   arc('Scapular spur',[(s*(.2+j*.05),.13,1.98),(s*(.24+j*.065),.25,2.08),(s*(.25+j*.08),.29,2.17+j*.025)],.027,.001,bone,'chest',7,4)
@@ -217,7 +203,7 @@ for i in range(9):
  x=random.uniform(-.18,.18);z=random.uniform(1.38,1.9)
  arc('Healed hide seam',[(x,.21,z),(x+.035,.225,z+.07),(x+.018,.21,z+.12)],.008,.003,scar,'chest',6,3)
 
-# Apply solidify and join for one draw object with six material slots.
+# Join the parts into one draw object while keeping the six material slots.
 bpy.ops.object.select_all(action='DESELECT')
 for ob in parts:
  bpy.context.view_layer.objects.active=ob; ob.select_set(True)
@@ -225,10 +211,10 @@ for ob in parts:
  ob.select_set(False)
 for ob in parts:ob.select_set(True)
 bpy.context.view_layer.objects.active=body; bpy.ops.object.join(); creature=bpy.context.object;creature.name='Listener • THE HOLLOW CHOIR'
-# UVs for a portable baked albedo atlas.
+# Unwrap the mesh to bake one portable color atlas.
 bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.uv.smart_project(angle_limit=math.radians(65),island_margin=.007);bpy.ops.object.mode_set(mode='OBJECT')
 
-# Bone rig, Z-up in Blender, exported as Y-up for Godot.
+# Rig Z-up in Blender; the GLB uses Y-up for Godot.
 bpy.ops.object.select_all(action='DESELECT'); armdata=bpy.data.armatures.new('Listener_Skeleton');rig=bpy.data.objects.new('Listener_Rig',armdata);bpy.context.collection.objects.link(rig);bpy.context.view_layer.objects.active=rig;rig.select_set(True);bpy.ops.object.mode_set(mode='EDIT')
 def eb(name,h,t,parent=None):
  b=armdata.edit_bones.new(name);b.head=h;b.tail=t
@@ -242,7 +228,6 @@ for side in ['L','R']:
 bpy.ops.object.mode_set(mode='OBJECT');creature.parent=rig;mod=creature.modifiers.new('Deformation • Listener skeleton','ARMATURE');mod.object=rig
 rig.show_in_front=True
 
-# Four deliberately restrained clips, each in-place and loopable except Alert.
 bpy.context.view_layer.objects.active=rig
 for p in rig.pose.bones:p.rotation_mode='XYZ'
 def resetpose():
@@ -272,7 +257,7 @@ def clip(name,end,kind):
    p['neck'].rotation_euler[0]=.32;p['head'].rotation_euler[0]=.18;p['chest'].rotation_euler[0]=.13
    p['chest'].scale=(1+.01*sin(t),1+.02*sin(t),1);p['forearm.L'].rotation_euler[0]=.18;p['forearm.R'].rotation_euler[0]=.16
   key(f)
- # Exact closure for looping clips.
+ # Match the first and last poses so these clips loop cleanly.
  if kind!='alert':
   bpy.context.scene.frame_set(1);key(end)
  action=rig.animation_data.action; track=rig.animation_data.nla_tracks.new();track.name=name;strip=track.strips.new(name,1,action);track.mute=True
@@ -280,7 +265,7 @@ def clip(name,end,kind):
 clip('Idle_Breathe',81,'idle');clip('Walk_Stalk',41,'walk');clip('Alert_Listen',33,'alert');clip('Sleep_Dormant',97,'sleep')
 rig.animation_data.action=None;resetpose();bpy.context.scene.frame_set(1)
 
-# Bake the procedural palette, so exports retain their color without Blender nodes.
+# Bake the palette so the GLB doesn't depend on Blender's procedural nodes.
 scene=bpy.context.scene;scene.render.engine='CYCLES';scene.cycles.samples=1
 atlas=bpy.data.images.new('Listener_Albedo_2K',width=2048,height=2048,alpha=False)
 for m in creature.data.materials:
@@ -294,13 +279,13 @@ atlas.filepath_raw=OUT+'/Listener_Albedo_2K.png';atlas.file_format='PNG';atlas.s
 for m in creature.data.materials:
  nt=m.node_tree;n=nt.nodes;l=nt.links;p=n.get('Principled BSDF');out=n.get('Material Output');l.new(p.outputs[0],out.inputs[0]);img=next(x for x in n if x.type=='TEX_IMAGE');l.new(img.outputs['Color'],p.inputs['Base Color'])
 
-# Export only rig and mesh. NLA strips supply named glTF animations.
+# Use NLA tracks to give the exported glTF animations their names.
 for tr in rig.animation_data.nla_tracks:tr.mute=False
 bpy.ops.object.select_all(action='DESELECT');rig.select_set(True);creature.select_set(True);bpy.context.view_layer.objects.active=rig
 bpy.ops.export_scene.gltf(filepath=OUT+'/Listener.glb',export_format='GLB',use_selection=True,export_animations=True,export_animation_mode='NLA_TRACKS',export_nla_strips=True,export_skins=True,export_texcoords=True,export_normals=True,export_yup=True)
 for tr in rig.animation_data.nla_tracks:tr.mute=True
 resetpose()
-# Presentation collection is excluded from the GLB and separated in the source.
+# Keep the presentation collection separate so only the rig and mesh go to the GLB.
 pres=bpy.data.collections.new('STUDIO • presentation only');scene.collection.children.link(pres)
 def studio(ob):
  for c in list(ob.users_collection):c.objects.unlink(ob)
@@ -308,7 +293,6 @@ def studio(ob):
  return ob
 floor=material('Studio floor',(.014,.019,.022),(.035,.045,.049),.82,4)
 bpy.ops.mesh.primitive_plane_add(size=200,location=(0,0,-.015));ground=bpy.context.object;ground.name='Studio floor';ground.data.materials.append(floor);studio(ground)
-# Thin worn platform, no visual clutter.
 bpy.ops.mesh.primitive_cylinder_add(vertices=96,radius=1.18,depth=.055,location=(0,0,-.045));plinth=bpy.context.object;plinth.name='Specimen plinth';plinth.data.materials.append(black);studio(plinth)
 bev=plinth.modifiers.new('Soft edge','BEVEL');bev.width=.018;bev.segments=3
 
@@ -324,7 +308,7 @@ scene.world.color=(.035,.035,.035);scene.render.engine='CYCLES';scene.cycles.sam
 scene.render.resolution_x=1250;scene.render.resolution_y=1500;scene.render.resolution_percentage=100
 scene.view_settings.view_transform='AgX';scene.render.image_settings.file_format='PNG';scene.render.film_transparent=False
 scene.render.fps=24;scene.frame_start=1;scene.frame_end=97
-# Open into a useful material view with the model selected.
+# Select the model in material view so the source opens ready for inspection.
 bpy.ops.object.select_all(action='DESELECT');creature.select_set(True);bpy.context.view_layer.objects.active=creature
 for screen in bpy.data.screens:
  for a in screen.areas:
@@ -337,7 +321,6 @@ meta={'vertices':len(creature.data.vertices),'triangles':triangles,'bones':len(r
 open(OUT+'/asset_manifest.json','w').write(json.dumps(meta,indent=2))
 bpy.ops.wm.save_as_mainfile(filepath=OUT+'/Listener.blend')
 scene.render.filepath=OUT+'/Listener_Beauty.png';bpy.ops.render.render(write_still=True)
-# Additional orthographic views for inspection.
 scene.cycles.samples=24;scene.render.resolution_x=950;scene.render.resolution_y=1200
 for label,loc in [('Front',(0,-8,2)),('Back',(0,8,2)),('Side',(8,0,2))]:
  cam.location=loc;aim(cam,(0,0,1.65));camdata.ortho_scale=3.9;scene.render.filepath=OUT+'/Listener_'+label+'.png';bpy.ops.render.render(write_still=True)

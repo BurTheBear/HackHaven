@@ -1,14 +1,10 @@
 extends Node
-## Bakes a navigation mesh at runtime from the level's CSG cave (the "Cave"
-## CSGCombiner3D under Geometry), so Listeners can walk around rock with a
-## NavigationAgent3D. Created by the director. The bake is synchronous (the
-## web build is single-threaded) and runs once, a moment after the level
-## loads (on the title screen). If anything is missing or fails, `nav_ready`
-## stays false and Listeners fall back to straight-line movement.
+## Bake navigation from the level's Cave CSG at runtime so Listeners can route around rock.
+## Bake after level load. Use a synchronous bake for the single-threaded web build.
+## Until the map is ready (or if the bake fails), Listeners move in straight lines.
 
 const AGENT_RADIUS := 0.5
 const AGENT_HEIGHT := 2.0
-## Give up waiting for the CSG to build its mesh after this many frames.
 const WAIT_FRAMES := 240
 
 var nav_ready := false
@@ -18,11 +14,9 @@ var _region: NavigationRegion3D
 
 func _ready() -> void:
 	add_to_group("ai_nav")
-	# Bake a moment later, once the rest of the level is in the tree.
 	call_deferred("_bake")
 
 
-## A walkable path from `from` to `to` (empty until the navmesh is ready).
 func find_path(from: Vector3, to: Vector3) -> PackedVector3Array:
 	if not nav_ready:
 		return PackedVector3Array()
@@ -32,14 +26,13 @@ func find_path(from: Vector3, to: Vector3) -> PackedVector3Array:
 	return NavigationServer3D.map_get_path(map, from, to, true)
 
 
-## Finds the cave, waits for its mesh, bakes the navmesh and adds it to the level.
 func _bake() -> void:
 	var cave := _find_cave()
 	if cave == null:
 		push_warning("AiNav: no 'Cave' CSGCombiner3D found; Listeners move in straight lines.")
 		return
 
-	# CSG builds its mesh a frame or two after entering the tree, so wait for it.
+	# CSG needs a few frames to produce its mesh after entering the tree.
 	var frames := 0
 	while cave.get_meshes().is_empty() and frames < WAIT_FRAMES:
 		await get_tree().process_frame
@@ -54,7 +47,6 @@ func _bake() -> void:
 	if mesh == null:
 		return
 
-	# Put the baked mesh into the level as a navigation region.
 	var map: RID = cave.get_world_3d().navigation_map
 	var before := NavigationServer3D.map_get_iteration_id(map)
 	_region = NavigationRegion3D.new()
@@ -63,7 +55,7 @@ func _bake() -> void:
 	cave.get_parent().add_child(_region)
 	_region.transform = cave.transform
 
-	# Wait until the navigation map has synced with the new region.
+	# A new region cannot serve paths until the navigation map syncs.
 	for i in 180:
 		await get_tree().physics_frame
 		if not is_instance_valid(_region):
@@ -75,7 +67,6 @@ func _bake() -> void:
 	nav_ready = is_instance_valid(_region)
 
 
-## Builds the navigation mesh from the cave's shape. Returns null on failure.
 func _bake_mesh(cave: CSGShape3D) -> NavigationMesh:
 	var mesh := NavigationMesh.new()
 	mesh.agent_radius = AGENT_RADIUS
@@ -85,9 +76,8 @@ func _bake_mesh(cave: CSGShape3D) -> NavigationMesh:
 	mesh.cell_size = 0.25
 	mesh.cell_height = 0.25
 
-	# Use the cave's collision faces (CPU data) instead of parsing its visual mesh:
-	# reading render meshes back from the GPU is slow and stalls the web build.
-	# Faces are in the cave's local space, so the region copies its transform.
+	# Use CPU collision faces to avoid a GPU readback that stalls the web build.
+	# The faces are cave-local, so the region must also copy the cave's transform.
 	var source := NavigationMeshSourceGeometryData3D.new()
 	var shape := cave.bake_collision_shape()
 	if shape:
@@ -103,7 +93,6 @@ func _bake_mesh(cave: CSGShape3D) -> NavigationMesh:
 	return mesh
 
 
-## Finds the level's root "Cave" CSG shape (or null if there isn't one).
 func _find_cave() -> CSGShape3D:
 	var root := get_tree().current_scene
 	if root == null:

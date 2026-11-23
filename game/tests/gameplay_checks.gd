@@ -1,5 +1,5 @@
 extends SceneTree
-## Run in a disposable project copy; never overwrites the player's saves.
+## Use a disposable project so the checks cannot overwrite player saves.
 var game: Node
 var settings: Node
 var echo_system: Node
@@ -57,7 +57,6 @@ func run() -> void:
 	monster.patrol_offset = Vector3.ZERO
 	await physics_frame
 	await physics_frame
-	# Loud ripple: no second emission before the full cooldown expires.
 	echo_system.clear()
 	player.ping_cooldown = 0.0
 	player.try_ping()
@@ -77,7 +76,7 @@ func run() -> void:
 	check(game.get_stat("pings") == first_count + 2, "Buffered ripple fires once when ready")
 	player._actions(0.0, true)
 	check(game.get_stat("pings") == first_count + 2, "Buffered ripple cannot repeat")
-	# Upgraded cooldown must be used; whisper remains independently rate-limited.
+	# Use the upgraded cooldown for loud pings without changing the whisper cooldown.
 	game.ping_cooldown = 0.8
 	player.ping_cooldown = 0.0
 	player.try_ping()
@@ -92,12 +91,12 @@ func run() -> void:
 	player.try_ping()
 	check(game.get_stat("pings") == count, "No-ping challenge remains enforced")
 	game.challenge = ""
-	# Pebble slots cannot overwrite the player's active ripple slots.
+	# Keep a pebble from evicting an active player ripple.
 	echo_system.clear()
 	echo_system.emit_ping(Vector3(1, 0, 1))
 	for i in 6: echo_system.emit_ping(Vector3(i, 0, 2), 10.0, true, true)
 	check(echo_system._origins[0] == Vector3(1, 0, 1), "Pebble echoes preserve player ripple")
-	# A later sound cannot postpone one that is already about to arrive.
+	# Repeated noise must not delay a ripple that's already on its way.
 	monster._hear_delay = -1.0
 	monster._deaf = 0.0
 	monster._on_ping(Vector3(0, 0, -18), 22.0, true)
@@ -106,7 +105,7 @@ func run() -> void:
 	monster._on_ping(Vector3(10, 0, -12), 22.0, true)
 	print("PENDING_DELAY=", monster._hear_delay)
 	check(monster._hear_delay <= 0.4 or baseline, "Repeated sounds cannot postpone hearing")
-	# Sound target drives actual movement, then search on arrival.
+	# Check actual movement and search so a state change alone can't pass.
 	monster._heard_origin = Vector3(-10, 0, -8)
 	monster._heard_lure = false
 	monster._hear_delay = -1.0
@@ -122,7 +121,7 @@ func run() -> void:
 	monster.position = monster._target
 	monster._do_investigate(0.01, 1.0)
 	check(monster.mode == monster.Mode.SEARCH, "Searches after reaching sound")
-	# Lost sight: retain the last known spot rather than track through rock.
+	# Keep the last known position so a Listener cannot track the player through rock.
 	monster._pursuing = true
 	monster._seen = false
 	monster._sight_check = 99.0
@@ -133,7 +132,6 @@ func run() -> void:
 	check(monster._target == Vector3(-4, 0, -3) or baseline, "No live tracking after losing sight")
 	monster._update_pursuit(3.1)
 	check(not monster._pursuing, "Pursuit gives up after existing grace period")
-	# Combat off blocks pickups, player damage, strikes and monster damage.
 	game.has_dagger = false
 	game.pick_dagger()
 	check(not game.has_dagger or baseline, "No dagger pickup with combat off")
@@ -163,7 +161,7 @@ func run() -> void:
 	monster.take_damage(5)
 	monster.take_damage(5)
 	check(monster.is_dead, "Three five-damage hits still kill Listener")
-	# With combat disabled, close contact still catches and respawn restores pebbles.
+	# Contact should still catch the player without combat; respawn must restore pebbles.
 	settings.damage_enabled = false
 	game.start()
 	player.position = monster.position + Vector3(0.7, 0, 0)

@@ -1,5 +1,5 @@
 extends SceneTree
-## Check real Control sizes and text wrapping, not just anchor properties.
+## Check actual layout and word wrapping; correct anchors alone don't guarantee either.
 var failures: Array[String] = []
 var checks := 0
 func _initialize() -> void:
@@ -38,14 +38,14 @@ func run() -> void:
 				check(ui._sub_text.get_line_count() <= 12, "Normal word wrapping " + label)
 				check(ui._sub_box.position.x >= 0.0, "Panel stays on screen " + label)
 				print("DIALOGUE_LAYOUT ", label, " box=",ui._sub_box.size," text=",ui._sub_text.size," lines=",ui._sub_text.get_line_count())
-	# Resizing a visible line also reflows it, with no new dialogue event.
+	# Resize without a new dialogue event to check that visible subtitles reflow on their own.
 	ui.root.size = Vector2(640, 720)
 	await settle()
 	check(ui._sub_box.size.x <= 600, "Visible dialogue responds to resize")
 	ui._show_line("MARA", "", "LOG 2 / 8")
 	await settle()
 	check(ui._sub_box.visible and not ui._sub_text.visible, "Header-only log still works")
-	# Let the old line begin fading, then replace it with a new one.
+	# Replace a line during its fade to catch stale fades that hide new dialogue.
 	ui._show_line("", "Hi", "")
 	await create_timer(2.9).timeout
 	ui._show_line("MARA", sentence, "LOG 3 / 8")

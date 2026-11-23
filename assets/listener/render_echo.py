@@ -3,7 +3,7 @@ O=os.path.dirname(os.path.abspath(__file__))
 bpy.ops.wm.open_mainfile(filepath=O+"/Listener.blend")
 s=bpy.context.scene
 ob=next(o for o in s.objects if o.type=="MESH" and "HOLLOW" in o.name)
-# Echo silhouette image. Presentation shader only, separate from GLB materials.
+# Use a separate shader for the echo preview so it doesn't change the GLB material.
 echo=bpy.data.materials.new('Echo preview red');echo.use_nodes=True;n=echo.node_tree.nodes;n.clear();l=echo.node_tree.links
 out=n.new('ShaderNodeOutputMaterial');em=n.new('ShaderNodeEmission');em.inputs[0].default_value=(1,.025,.055,1)
 layer=n.new('ShaderNodeLayerWeight');r=n.new('ShaderNodeValToRGB');r.color_ramp.elements[0].position=.12;r.color_ramp.elements[0].color=(.015,.015,.015,1);r.color_ramp.elements[1].position=.8;r.color_ramp.elements[1].color=(.85,.85,.85,1)

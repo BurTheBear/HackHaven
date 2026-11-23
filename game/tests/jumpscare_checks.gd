@@ -1,5 +1,5 @@
 extends SceneTree
-## Exercise the real Game.catch_player -> Main -> UI -> respawn path.
+## Use the real catch and respawn flow so the test covers wiring between Game, Main, and UI.
 func _initialize() -> void:
 	call_deferred("run")
 
@@ -16,7 +16,7 @@ func run() -> void:
 		root.add_child(scene)
 		current_scene = scene
 		var ui = scene.get_node("UI")
-		ui.set_process(false) # Headless display cannot lock the pointer.
+		ui.set_process(false) # Headless cannot lock the pointer; disable the UI frame loop to avoid auto-pause.
 		paused = false
 		game.start()
 		game.checkpoint_pebbles = 2

@@ -1,5 +1,4 @@
 extends Node
-## Autoload "Game": run state, checkpoint, pebbles, upgrades and stats.
 
 signal state_changed(state: int)
 signal pebbles_changed(count: int)
@@ -7,44 +6,35 @@ signal player_caught
 signal checkpoint_reached
 signal game_won
 signal subtitle(text: String)
-# --- Shared contract between systems (UI, player, audio/AI, level) ---
-## A voice log was picked up (UI shows "MARA —" subtitle, log counter).
+# Signals shared by the UI, player, level, audio, and AI.
+## The UI uses the log index for Mara's subtitle and log count.
 signal voice_log(index: int, text: String)
-## Entered a named zone ("THE VEINS"). Level triggers emit, UI shows a card.
 signal zone_entered(zone_name: String)
-## Ask the UI to show a one-time control prompt by id (see ui prompt table).
+## Request a one-time prompt by ID from the UI prompt table.
 signal prompt_requested(id: String)
-## A Listener started hunting because it heard something at `origin`.
 signal listener_alerted(listener_position: Vector3)
-## Caption for an important sound, for deaf / hard-of-hearing players.
+## Caption important sounds so players don't have to rely on hearing them.
 signal caption(text: String, world_position: Vector3)
-## Scripted level event by name ("hall_silence"). Level emits, director reacts.
+## Named events such as hall_silence let a level cue the director.
 signal level_event(event_name: String)
-## Player fell into the chasm / out of the level (not caught).
+## Falling respawns the player without counting as a Listener catch.
 signal player_fell
-## A run stat changed (UI may show it).
 signal stat_changed(stat_name: String, value: int)
-## A journal page was found (gameplay emits; this script records it once).
+## Record each journal page once even if its pickup triggers again.
 signal journal_page(index: int, text: String)
-# --- Combat (damage mode, Settings.damage_enabled) ---
-## Player health changed (damage, respawn, new run).
 signal health_changed(hp: int, max_hp: int)
-## The player was hurt by `amount` from a Listener at `from`.
 signal player_damaged(amount: int, from: Vector3)
-## A dagger was picked up (Game.has_dagger is now true).
 signal dagger_picked
-## A Listener was killed.
 signal listener_killed(listener_position: Vector3)
-## The player's dagger hurt a Listener (HUD floating damage numbers).
+## Lets the HUD place a damage number over the Listener that was hit.
 signal listener_damaged(amount: int, world_position: Vector3)
 
-## CUTSCENE was added last so the other values never change.
+## Append new states so existing state IDs don't shift.
 enum State { TITLE, PLAYING, CAUGHT, WON, CUTSCENE }
 enum Upgrade { PING_RADIUS, PING_COOLDOWN, MAX_PEBBLES }
 
 const START_PEBBLES := 3
 const SAVE_PATH := "user://echo.cfg"
-## Checkpoint save (the main menu's Continue).
 const RUN_SAVE_PATH := "user://save.cfg"
 
 var state: State = State.TITLE
@@ -59,43 +49,39 @@ var times_caught := 0
 var run_time := 0.0
 var best_time := -1.0
 var new_best := false
-## Facing (radians, player rotation.y) to respawn with at the checkpoint.
+## Save the player's yaw in radians so respawn restores their facing.
 var checkpoint_yaw := 0.0
-## Which level main.gd loads: 0 = level.tscn, 1 = level2.tscn.
+## Scene index used by main.gd: 0 is level.tscn and 1 is level2.tscn.
 var level_index := 0
 var current_zone := ""
-## Run stats: "pings", "whispers", "pebbles_thrown", "logs", "crystals".
 var stats := {}
 var logs_found: Array[int] = []
 var crystals_found := 0
-## Combat: health (only used while damage mode is on) and the dagger.
 var player_max_health := 20
 var player_health := 20
 var has_dagger := false
 
 # --- Added by the UI owner (menus, saves, cutscenes) ---
-## True once the boot cards and the click gate have been shown this session.
+## The boot cards and click gate only need to run once per session.
 var booted := false
-## main.gd starts a run straight away after a scene reload (Play again, Go deeper).
+## Survives scene reload so Play again and Go deeper can skip the title.
 var auto_start := false
-## main.gd continues from the saved checkpoint after a scene reload.
+## Survives scene reload when Continue needs to open a different level.
 var pending_continue := false
-## Echo crystal upgrades collected this run (Upgrade values), for the HUD icons.
 var upgrades: Array[int] = []
-## Voice log texts by index, so they can be re-read from the pause menu.
+## Keep the text by log index so it can be reread from pause.
 var log_texts := {}
-## Challenge mode: "" | "no_ping" | "one_pebble" | "darkness". Survives reset().
+## Challenge choice survives a run reset. Empty means no challenge.
 var challenge := ""
 var journal_found: Array[int] = []
 var journal_texts := {}
-## Totals for the 100% badge (journals per level; logs/crystals are counted at runtime).
+## Journal totals are level-specific; the UI counts logs and crystals in the scene.
 const JOURNALS_PER_LEVEL := [5, 4]
 const LOGS_PER_LEVEL := [8, 7]
 const RANK_ORDER := ["LOUD", "SURVIVOR", "ECHO", "SILENT", "GHOST"]
 const CHALLENGE_NAMES := {"": "None", "no_ping": "No pings", "one_pebble": "One pebble", "darkness": "Total darkness"}
 
 
-## Adds `amount` to a run stat (for example "pings") and tells the UI.
 func add_stat(stat_name: String, amount: int = 1) -> void:
 	var old_value: int = get_stat(stat_name)
 	var new_value: int = old_value + amount
@@ -103,7 +89,6 @@ func add_stat(stat_name: String, amount: int = 1) -> void:
 	stat_changed.emit(stat_name, new_value)
 
 
-## Remembers a journal page the first time it is found.
 func _on_journal_page(index: int, text: String) -> void:
 	journal_texts[index] = text
 	if not journal_found.has(index):
@@ -111,19 +96,16 @@ func _on_journal_page(index: int, text: String) -> void:
 		add_stat("journals")
 
 
-## How many journal pages the current level has.
 func journal_total() -> int:
 	var last_index: int = JOURNALS_PER_LEVEL.size() - 1
 	var index: int = clampi(level_index, 0, last_index)
 	return int(JOURNALS_PER_LEVEL[index])
 
 
-## Readable name of the current challenge ("None", "No pings", ...).
 func challenge_name() -> String:
 	return str(CHALLENGE_NAMES.get(challenge, "None"))
 
 
-## GHOST / SILENT / ECHO / LOUD / SURVIVOR from this run's stats.
 func compute_rank() -> String:
 	var pings := get_stat("pings")
 	if times_caught == 0 and pings <= 10:
@@ -137,7 +119,7 @@ func compute_rank() -> String:
 	return "SURVIVOR"
 
 
-## Save-file key for the best rank, e.g. "L0_none" or "L1_darkness".
+## Include both the level and challenge in the rank key so records don't overwrite each other.
 func _rank_key() -> String:
 	var challenge_part: String = challenge
 	if challenge_part == "":
@@ -145,7 +127,6 @@ func _rank_key() -> String:
 	return "L%d_%s" % [level_index, challenge_part]
 
 
-## The best rank saved for this level and challenge ("" if none yet).
 func best_rank() -> String:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) != OK:
@@ -153,7 +134,7 @@ func best_rank() -> String:
 	return str(cfg.get_value("ranks", _rank_key(), ""))
 
 
-## Saves the rank if it beats the stored one; returns the best rank afterwards.
+## Keep the better rank for this level and challenge, even after a worse run.
 func record_rank(rank: String) -> String:
 	var old: String = best_rank()
 	var best: String = old
@@ -171,12 +152,11 @@ func record_rank(rank: String) -> String:
 	return best
 
 
-## Current value of a run stat (0 if it never happened).
+## A stat that hasn't occurred yet reads as zero.
 func get_stat(stat_name: String) -> int:
 	return int(stats.get(stat_name, 0))
 
 
-## Listens for journal pages and loads the best time from disk.
 func _ready() -> void:
 	journal_page.connect(_on_journal_page)
 	var cfg := ConfigFile.new()
@@ -184,7 +164,6 @@ func _ready() -> void:
 		best_time = cfg.get_value("run", "best_time", -1.0)
 
 
-## Puts every run value back to the start of a new run.
 func reset(spawn: Vector3) -> void:
 	pebbles = START_PEBBLES
 	max_pebbles = 5
@@ -215,24 +194,21 @@ func reset(spawn: Vector3) -> void:
 	pebbles_changed.emit(pebbles)
 
 
-## The player gets control.
 func start() -> void:
 	_set_state(State.PLAYING)
 
 
-## Locks the player for a cutscene (from the title or mid-run).
+## A cutscene can take control from the title or during play.
 func begin_cutscene() -> void:
 	if state == State.PLAYING or state == State.TITLE:
 		_set_state(State.CUTSCENE)
 
 
-## Gives control back after a cutscene.
 func end_cutscene() -> void:
 	if state == State.CUTSCENE:
 		_set_state(State.PLAYING)
 
 
-## Spends one pebble. Returns false if there are none left.
 func use_pebble() -> bool:
 	if pebbles <= 0:
 		return false
@@ -241,7 +217,6 @@ func use_pebble() -> bool:
 	return true
 
 
-## Gives pebbles, never more than max_pebbles.
 func add_pebbles(amount: int) -> void:
 	pebbles = pebbles + amount
 	if pebbles > max_pebbles:
@@ -249,7 +224,7 @@ func add_pebbles(amount: int) -> void:
 	pebbles_changed.emit(pebbles)
 
 
-## Echo crystals: applies one upgrade and returns the message to show.
+## Return the upgrade message so pickups can show the result without duplicating this logic.
 func apply_upgrade(kind: int) -> String:
 	upgrades.append(kind)
 	match kind:
@@ -267,7 +242,7 @@ func apply_upgrade(kind: int) -> String:
 			return "Echo crystal: you can carry one more stone."
 
 
-## Stores a new checkpoint (and saves it). `yaw` is optional.
+## Save the respawn position and, when provided, its facing.
 func reach_checkpoint(pos: Vector3, yaw: float = NAN) -> void:
 	checkpoint_position = pos
 	if not is_nan(yaw):
@@ -277,7 +252,6 @@ func reach_checkpoint(pos: Vector3, yaw: float = NAN) -> void:
 	save_checkpoint()
 
 
-## The player was caught by a Listener at `from`.
 func catch_player(from: Vector3 = Vector3.ZERO) -> void:
 	if state != State.PLAYING:
 		return
@@ -287,7 +261,6 @@ func catch_player(from: Vector3 = Vector3.ZERO) -> void:
 	player_caught.emit()
 
 
-## Called after the player is back at the checkpoint.
 func respawned() -> void:
 	pebbles = checkpoint_pebbles
 	pebbles_changed.emit(pebbles)
@@ -296,7 +269,6 @@ func respawned() -> void:
 	_set_state(State.PLAYING)
 
 
-## The run is finished: saves a new best time and shows the ending.
 func win() -> void:
 	if state != State.PLAYING:
 		return
@@ -316,14 +288,13 @@ func win() -> void:
 	game_won.emit()
 
 
-# ---------------------------------------------------------------- Combat
+# Combat rules (optional damage mode)
 
-## Damage mode (Settings.damage_enabled, default off). Off = instant catch.
+## With damage mode off, a Listener's catch skips health damage.
 func damage_enabled() -> bool:
 	return Settings.damage_enabled
 
 
-## Health from 0.0 (dead) to 1.0 (full).
 func health_fraction() -> float:
 	var max_health: int = player_max_health
 	if max_health < 1:
@@ -331,15 +302,14 @@ func health_fraction() -> float:
 	return float(player_health) / float(max_health)
 
 
-## Damage of one Listener hit (1 s apart): 2 above half health, less as you
-## weaken (1 at 30% or lower), halved in assist mode. Never 0.
+## Hits do less damage at low health to give the player a chance to recover.
+## Assist mode halves the hit, but it never does zero damage.
 func listener_hit_damage() -> int:
 	var health: float = health_fraction()
 	var damage: float = 2.0
 	if health <= 0.3:
 		damage = 1.0
 	elif health <= 0.5:
-		# Goes from 1 (at 30% health) up to 2 (at 50% health).
 		damage = 1.0 + (health - 0.3) / 0.2
 	var whole_damage: int = int(floor(damage))
 	if Settings.assist_mode:
@@ -349,14 +319,14 @@ func listener_hit_damage() -> int:
 	return whole_damage
 
 
-## Damage of one dagger stab: 5, or 4 while the player is at 30% health or lower.
+## A critically hurt player deals 4 damage per stab instead of 5.
 func dagger_damage() -> int:
 	if health_fraction() <= 0.3:
 		return 4
 	return 5
 
 
-## Hurts the player; at 0 HP this is the usual catch (and respawn).
+## Zero health uses the same catch and respawn flow as a normal catch.
 func damage_player(amount: int, from: Vector3 = Vector3.ZERO) -> void:
 	if not damage_enabled() or state != State.PLAYING or amount <= 0:
 		return
@@ -370,7 +340,6 @@ func damage_player(amount: int, from: Vector3 = Vector3.ZERO) -> void:
 		catch_player(from)
 
 
-## The player now has a dagger.
 func pick_dagger() -> void:
 	if not damage_enabled():
 		return
@@ -379,26 +348,22 @@ func pick_dagger() -> void:
 	dagger_picked.emit()
 
 
-## Asks the UI to show a subtitle line.
 func show_subtitle(text: String) -> void:
 	subtitle.emit(text)
 
 
-## Counts the run time while playing.
 func _process(delta: float) -> void:
 	if state == State.PLAYING:
 		run_time += delta
 
 
-## Changes the game state and tells everyone.
 func _set_state(new_state: State) -> void:
 	state = new_state
 	state_changed.emit(new_state)
 
 
-# ---------------------------------------------------------------- Checkpoint save
+# Checkpoint persistence
 
-## True when there is a checkpoint save to continue from.
 func has_save() -> bool:
 	var cfg := ConfigFile.new()
 	if cfg.load(RUN_SAVE_PATH) != OK:
@@ -406,7 +371,6 @@ func has_save() -> bool:
 	return cfg.has_section_key("save", "checkpoint_position")
 
 
-## Level the save belongs to (0 when there is none).
 func saved_level_index() -> int:
 	var cfg := ConfigFile.new()
 	if cfg.load(RUN_SAVE_PATH) != OK:
@@ -414,7 +378,6 @@ func saved_level_index() -> int:
 	return int(cfg.get_value("save", "level_index", 0))
 
 
-## Writes the checkpoint and run progress to user://save.cfg.
 func save_checkpoint() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("save", "level_index", level_index)
@@ -438,7 +401,8 @@ func save_checkpoint() -> void:
 	cfg.save(RUN_SAVE_PATH)
 
 
-## Applies the saved checkpoint on top of a fresh reset(). False if there is none.
+## Call after a reset so omitted fields keep their defaults.
+## Without a readable save and a checkpoint position, there is nothing to restore.
 func load_save() -> bool:
 	var cfg := ConfigFile.new()
 	if cfg.load(RUN_SAVE_PATH) != OK:
@@ -474,7 +438,7 @@ func load_save() -> bool:
 	return true
 
 
-## Reads a dictionary from the save, or an empty one if it is missing or broken.
+## Treat a missing or invalid field as empty so the rest of the checkpoint can load.
 func _read_dictionary(cfg: ConfigFile, key: String) -> Dictionary:
 	var value: Variant = cfg.get_value("save", key, {})
 	if value is Dictionary:
@@ -482,7 +446,6 @@ func _read_dictionary(cfg: ConfigFile, key: String) -> Dictionary:
 	return {}
 
 
-## Deletes the checkpoint save.
 func clear_save() -> void:
 	if FileAccess.file_exists(RUN_SAVE_PATH):
 		DirAccess.remove_absolute(RUN_SAVE_PATH)

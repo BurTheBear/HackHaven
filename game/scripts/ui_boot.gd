@@ -1,10 +1,5 @@
 extends Control
-## Boot cards, shown once per session before the main menu:
-## (phones: "needs a keyboard and mouse") → photosensitivity / loud sound
-## warning (only until it has been seen once) → "Best played with headphones,
-## in the dark." → the click gate ("Listening..." until the sounds are built).
-## The gate click is the user gesture browsers need before audio can start.
-## Then the black fades away to reveal the menu.
+## Run boot cards once per session and wait for audio before opening the menu.
 
 signal finished
 
@@ -21,7 +16,6 @@ var _icon_alpha := 0.0
 var _ready_to_click := false
 
 
-## Builds the black background and the centred text card.
 func _ready() -> void:
 	Style.full_rect(self)
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -54,7 +48,6 @@ func _ready() -> void:
 	visible = false
 
 
-## Shows the first boot card (phone notice, warning, or headphones).
 func start() -> void:
 	visible = true
 	_black.color.a = 1.0
@@ -66,8 +59,7 @@ func start() -> void:
 		_show("headphones")
 
 
-## True when running in a phone or tablet browser.
-## Touch laptops still have a keyboard, so a touch screen alone doesn't count.
+## A touchscreen alone doesn't make a device mobile; touch laptops can still use the controls.
 func _is_phone() -> bool:
 	if OS.has_feature("web_android"):
 		return true
@@ -76,7 +68,6 @@ func _is_phone() -> bool:
 	return false
 
 
-## Fills the card with the text for one stage and fades it in.
 func _show(stage: String) -> void:
 	_stage = stage
 	_stage_time = 0.0
@@ -108,7 +99,6 @@ func _show(stage: String) -> void:
 	queue_redraw()
 
 
-## Fades the current card out, then shows the next one.
 func _next() -> void:
 	var from := _stage
 	_stage = ""
@@ -117,7 +107,6 @@ func _next() -> void:
 	tw.tween_callback(_after.bind(from))
 
 
-## Picks which card comes after the one called `from`.
 func _after(from: String) -> void:
 	match from:
 		"mobile":
@@ -135,7 +124,6 @@ func _after(from: String) -> void:
 			pass
 
 
-## Per-frame card timing: when clicks are allowed, auto-advance, pulsing text.
 func _process(delta: float) -> void:
 	if not visible:
 		return
@@ -167,7 +155,6 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
-## Any key, click, button or tap moves to the next card (once allowed).
 func _input(event: InputEvent) -> void:
 	if not visible or _stage == "":
 		return
@@ -187,7 +174,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if _stage == "gate":
 		_stage = ""
-		# This click is the user gesture that lets the browser start audio.
+		# Browsers require this click before audio can play.
 		Sfx.play("ui_click", -4.0)
 		var tw := create_tween()
 		tw.tween_property(_card, "modulate:a", 0.0, 0.5)
@@ -199,17 +186,14 @@ func _input(event: InputEvent) -> void:
 		_next()
 
 
-## Lets clicks through to the menu and tells ui.gd the boot cards are done.
 func _emit_finished() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	finished.emit()
 
 
-## Draws the headphones icon on the headphones card.
 func _draw() -> void:
 	if _icon_alpha <= 0.0:
 		return
-	# Headphones, drawn in thin cyan lines above the card text.
 	var c := size * 0.5 + Vector2(0, -90)
 	var col := Color(0.24, 0.96, 1.0, 0.8 * _icon_alpha)
 	draw_arc(c, 34.0, PI, TAU, 32, col, 3.0, true)
