@@ -285,15 +285,17 @@ func win() -> void:
 	elif run_time < best_time:
 		is_new_best = true
 	if is_new_best:
-		best_time = run_time
-		new_best = true
 		var cfg := ConfigFile.new()
 		# Best times and ranks share this file, so retain the existing sections.
 		var error := cfg.load(SAVE_PATH)
 		if error == OK or error == ERR_FILE_NOT_FOUND:
-			cfg.set_value("run", "best_time", best_time)
+			cfg.set_value("run", "best_time", run_time)
 			error = cfg.save(SAVE_PATH)
-			if error != OK:
+			if error == OK:
+				# Failed persistence must not announce a record or prevent a later retry.
+				best_time = run_time
+				new_best = true
+			else:
 				push_error("Game: cannot save best time: %s" % error_string(error))
 		else:
 			push_error("Game: cannot load records; best time was not saved: %s" % error_string(error))
