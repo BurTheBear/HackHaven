@@ -3,19 +3,29 @@ import runpy
 import sys
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 
 PREVIEW = Path(__file__).with_name('render_preview.py')
 
 
 class RenderPreviewTests(unittest.TestCase):
-    def run_preview(self, existing_frames):
+    def run_preview(self, existing_frames, strip_types=('SOUND',), has_editor=True):
+        strips = MagicMock()
+        strips.__iter__.return_value = iter(
+            SimpleNamespace(type=kind) for kind in strip_types)
+        editor = SimpleNamespace(strips=strips)
         scene = SimpleNamespace(
-            sequence_editor=True,
+            sequence_editor=editor if has_editor else None,
             frame_set=Mock(),
             render=SimpleNamespace(filepath=''),
         )
+
+        def create_editor():
+            scene.sequence_editor = editor
+            return editor
+
+        scene.sequence_editor_create = Mock(side_effect=create_editor)
         render = Mock()
         bpy = SimpleNamespace(
             context=SimpleNamespace(
@@ -37,6 +47,27 @@ class RenderPreviewTests(unittest.TestCase):
                 patch('builtins.print'):
             runpy.run_path(str(PREVIEW))
         return scene, render
+
+    def test_empty_existing_editor_gets_preview_audio(self):
+        scene, _render = self.run_preview(set(range(1, 80)), strip_types=())
+        scene.sequence_editor.strips.new_sound.assert_called_once_with(
+            'CC0 jumpscare mix', str(PREVIEW.parent) + '/Jumpscare_Audio.wav',
+            channel=1, frame_start=1)
+        scene.sequence_editor_create.assert_not_called()
+
+    def test_visual_strip_does_not_suppress_preview_audio(self):
+        scene, _render = self.run_preview(set(range(1, 80)), strip_types=('IMAGE',))
+        scene.sequence_editor.strips.new_sound.assert_called_once()
+
+    def test_existing_audio_is_not_duplicated(self):
+        scene, _render = self.run_preview(set(range(1, 80)))
+        scene.sequence_editor.strips.new_sound.assert_not_called()
+
+    def test_missing_editor_is_created_for_audio(self):
+        scene, _render = self.run_preview(
+            set(range(1, 80)), strip_types=(), has_editor=False)
+        scene.sequence_editor_create.assert_called_once()
+        scene.sequence_editor.strips.new_sound.assert_called_once()
 
     def test_completed_preview_does_not_render_past_last_frame(self):
         scene, render = self.run_preview(set(range(1, 80)))
