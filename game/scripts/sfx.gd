@@ -790,7 +790,7 @@ func _shepard() -> PackedFloat32Array:
 	var octaves := 6
 	var cycles := 317.0  # Whole cycles; this puts the lowest frequency near 27.5 Hz.
 	var s := _buf(period, r)
-	var speeds: Array[float] = []
+	var speeds := PackedFloat64Array()
 	for k in octaves:
 		speeds.append(TAU * cycles * pow(2.0, k))
 	var amps: Array[float] = []
