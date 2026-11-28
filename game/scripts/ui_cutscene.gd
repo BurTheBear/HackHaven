@@ -178,9 +178,9 @@ func _update_camera() -> void:
 	var rotation_basis := Basis.from_euler(angles, EULER_ORDER_YXZ)
 	_cam.global_transform = Transform3D(rotation_basis, cam_pos)
 	_cam.fov = cam_fov
-	var s := shake_amount
+	var s := shake_amount * Settings.shake_scale()
 	if Settings.reduce_shake:
-		s = shake_amount * 0.2
+		s *= 0.2
 	_cam.h_offset = randf_range(-s, s)
 	_cam.v_offset = randf_range(-s, s)
 
