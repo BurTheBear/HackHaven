@@ -159,7 +159,7 @@ func _make_player(pos: Vector3, max_dist: float, unit: float) -> AudioStreamPlay
 
 
 func _start_sounds() -> void:
-	if _sounds_ready:
+	if _sounds_ready or is_dead:
 		return
 	_sounds_ready = true
 	breath.stream = Sfx.stream("breath")
@@ -288,6 +288,8 @@ func hush(seconds: float, fade_in: float = 2.5, boost_db: float = 0.0) -> void:
 
 
 func _on_player_caught() -> void:
+	if is_dead:
+		return
 	if mode == Mode.CHASE:
 		Game.level_event.emit("chase_end")
 	_near_pass = false
@@ -302,8 +304,10 @@ func _on_player_caught() -> void:
 	timer.timeout.connect(_clear_checkpoint)
 
 
-## Move away from the checkpoint during respawn so the player doesn't return to an immediate catch.
+## Move living Listeners away from the checkpoint so respawn doesn't cause an immediate catch.
 func _clear_checkpoint() -> void:
+	if is_dead:
+		return
 	var cp := Game.checkpoint_position
 	var d := global_position.distance_to(cp)
 	if d < 8.0 and _home.distance_to(cp) > d:

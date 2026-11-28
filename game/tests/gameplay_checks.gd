@@ -458,6 +458,35 @@ func run() -> void:
 	check(overlap_prompts[0] == 1, "Successful spawn-overlap checks do not replay a used hint")
 	game.prompt_requested.disconnect(count_overlap_prompt)
 	game.state = original_overlap_state
+	var original_death_checkpoint: Vector3 = game.checkpoint_position
+	game.checkpoint_position = Vector3(60, 0, 60)
+	var dying_listener = load("res://scenes/listener.tscn").instantiate()
+	dying_listener.position = Vector3(60, 0, 80)
+	world.add_child(dying_listener)
+	dying_listener.set_process(false)
+	dying_listener.set_physics_process(false)
+	dying_listener.global_position = Vector3(61, 0, 60)
+	var death_position: Vector3 = dying_listener.global_position
+	var living_listener = load("res://scenes/listener.tscn").instantiate()
+	living_listener.position = Vector3(60, 0, 90)
+	world.add_child(living_listener)
+	living_listener.set_process(false)
+	living_listener.set_physics_process(false)
+	living_listener.global_position = Vector3(62, 0, 60)
+	dying_listener._on_player_caught()
+	living_listener._on_player_caught()
+	dying_listener.die()
+	dying_listener._sounds_ready = false
+	dying_listener._start_sounds()
+	check(not dying_listener.breath.playing, "Delayed sound-bank readiness cannot restart a dead Listener's breathing")
+	await create_timer(1.1).timeout
+	check(dying_listener.global_position == death_position, "A respawn relocation queued before death cannot move the corpse")
+	check(living_listener.global_position == living_listener._home, "Living Listeners still move away from the respawn checkpoint")
+	dying_listener.global_position = death_position
+	dying_listener._on_player_caught()
+	await create_timer(1.1).timeout
+	check(dying_listener.global_position == death_position, "Catch events after death cannot schedule corpse relocation")
+	game.checkpoint_position = original_death_checkpoint
 	world.queue_free()
 	await process_frame
 	await process_frame
