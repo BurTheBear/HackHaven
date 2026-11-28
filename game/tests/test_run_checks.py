@@ -1,4 +1,5 @@
 from pathlib import Path
+import io
 import os
 import runpy
 import subprocess
@@ -33,6 +34,7 @@ class RunChecksTests(unittest.TestCase):
             project = Path(command[command.index('--path') + 1])
             self.assertIn(description.rstrip().encode('utf-8'),
                           (project / 'project.godot').read_bytes().splitlines())
+            return subprocess.CompletedProcess(command, 0, '', '')
 
         with patch('sys.argv', ['run_checks.py', 'fake-godot']), \
                 patch('shutil.copytree', side_effect=copy_utf8_fixture), \
@@ -60,6 +62,7 @@ class RunChecksTests(unittest.TestCase):
             self.assertEqual(environment['XDG_DATA_HOME'], str(userdata))
             userdata.mkdir(exist_ok=True)
             (userdata / 'records.cfg').write_text('test fixture')
+            return subprocess.CompletedProcess(command, 0, '', '')
 
         with patch('sys.argv', ['run_checks.py', 'fake-godot']), \
                 patch('shutil.copytree', side_effect=copy_fixture), \
@@ -90,6 +93,7 @@ class RunChecksTests(unittest.TestCase):
             user_directories.append(userdata)
             if '--script' in command:
                 raise subprocess.CalledProcessError(1, command)
+            return subprocess.CompletedProcess(command, 0, '', '')
 
         with patch('sys.argv', ['run_checks.py', 'fake-godot']), \
                 patch('shutil.copytree', side_effect=copy_fixture), \
@@ -109,6 +113,7 @@ class RunChecksTests(unittest.TestCase):
             user_directories.append(userdata)
             if command[-1] == 'res://tests/audio_checks.gd':
                 raise subprocess.CalledProcessError(1, command)
+            return subprocess.CompletedProcess(command, 0, '', '')
 
         with patch('sys.argv', ['run_checks.py', 'fake-godot']), \
                 patch('shutil.copytree', side_effect=copy_fixture), \
@@ -118,6 +123,43 @@ class RunChecksTests(unittest.TestCase):
 
         self.assertEqual(len(user_directories), 6)
         self.assertTrue(all(not directory.exists() for directory in user_directories))
+
+    def test_zero_exit_script_error_fails_and_preserves_diagnostics(self):
+        stderr = io.StringIO()
+        directories = []
+
+        def runtime_error(command, **kwargs):
+            directories.append(Path(kwargs['env']['APPDATA']).parent)
+            diagnostic = 'SCRIPT ERROR: Invalid call.\n' if '--script' in command else ''
+            return subprocess.CompletedProcess(command, 0, '', diagnostic)
+
+        with patch('sys.argv', ['run_checks.py', 'fake-godot']), \
+                patch('shutil.copytree', side_effect=copy_fixture), \
+                patch('subprocess.run', side_effect=runtime_error), \
+                patch('sys.stderr', stderr):
+            with self.assertRaisesRegex(RuntimeError, 'Godot reported script errors'):
+                runpy.run_path(str(RUNNER))
+
+        self.assertIn('SCRIPT ERROR: Invalid call.', stderr.getvalue())
+        self.assertEqual(len(directories), 2)
+        self.assertTrue(all(not directory.exists() for directory in directories))
+
+    def test_nonzero_exit_preserves_stdout_and_stderr(self):
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+
+        def failed_import(command, **_kwargs):
+            return subprocess.CompletedProcess(command, 1, 'Import started\n', 'Import failed\n')
+
+        with patch('sys.argv', ['run_checks.py', 'fake-godot']), \
+                patch('shutil.copytree', side_effect=copy_fixture), \
+                patch('subprocess.run', side_effect=failed_import), \
+                patch('sys.stdout', stdout), patch('sys.stderr', stderr):
+            with self.assertRaises(subprocess.CalledProcessError):
+                runpy.run_path(str(RUNNER))
+
+        self.assertIn('Import started', stdout.getvalue())
+        self.assertIn('Import failed', stderr.getvalue())
 
 
 if __name__ == '__main__':
