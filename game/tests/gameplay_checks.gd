@@ -727,6 +727,40 @@ func run() -> void:
 	check(accessible_death_color.is_equal_approx(no_flash_listener.RED * 0.6), "No flashing also suppresses lethal-hit flashes while retaining the dead outline")
 	settings.no_flash = original_no_flash
 	settings.damage_enabled = original_no_flash_damage
+	var nav_cave := CSGCombiner3D.new()
+	nav_cave.name = "Cave"
+	var nav_floor := CSGBox3D.new()
+	nav_floor.size = Vector3(10, 1, 10)
+	nav_floor.position.y = -0.5
+	nav_cave.add_child(nav_floor)
+	world.add_child(nav_cave)
+	var nav_map: RID = world.get_world_3d().navigation_map
+	var original_nav_active: bool = NavigationServer3D.map_is_active(nav_map)
+	NavigationServer3D.map_set_active(nav_map, false)
+	var timed_out_nav = load("res://scripts/ai_nav.gd").new()
+	world.add_child(timed_out_nav)
+	for _frame in 240:
+		await physics_frame
+	check(is_instance_valid(timed_out_nav._region) and timed_out_nav._region.navigation_mesh.get_polygon_count() > 0, "Navigation timeout fixture bakes real walkable geometry")
+	check(not timed_out_nav.nav_ready, "Unsynchronized navigation map is not reported ready after the synchronization timeout")
+	check(timed_out_nav.find_path(Vector3(-2, 0, 0), Vector3(2, 0, 0)).is_empty(), "Timed-out navigation retains the documented straight-line fallback")
+	if is_instance_valid(timed_out_nav._region):
+		timed_out_nav._region.queue_free()
+	timed_out_nav.queue_free()
+	NavigationServer3D.map_set_active(nav_map, true)
+	await physics_frame
+	await physics_frame
+	var synchronized_nav = load("res://scripts/ai_nav.gd").new()
+	world.add_child(synchronized_nav)
+	for _frame in 240:
+		await physics_frame
+		if synchronized_nav.nav_ready:
+			break
+	check(synchronized_nav.nav_ready and synchronized_nav.find_path(Vector3(-2, 0, 0), Vector3(2, 0, 0)).size() >= 2, "Synchronized navigation still becomes ready and returns an actual floor path")
+	if is_instance_valid(synchronized_nav._region):
+		synchronized_nav._region.queue_free()
+	synchronized_nav.queue_free()
+	NavigationServer3D.map_set_active(nav_map, original_nav_active)
 	world.queue_free()
 	await process_frame
 	await process_frame
