@@ -311,7 +311,7 @@ func listener_hit_damage() -> int:
 		damage = 1.0
 	elif health <= 0.5:
 		damage = 1.0 + (health - 0.3) / 0.2
-	var whole_damage: int = int(floor(damage))
+	var whole_damage: int = floori(damage)
 	if Settings.assist_mode:
 		whole_damage = int(whole_damage * 0.5)
 	if whole_damage < 1:
