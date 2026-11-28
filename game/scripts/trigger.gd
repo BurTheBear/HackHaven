@@ -59,8 +59,8 @@ func _ready() -> void:
 	Game.checkpoint_reached.connect(_on_checkpoint_reached)
 	Game.player_caught.connect(_restore_checkpoint_piles)
 	Game.checkpoint_restored.connect(_restore_checkpoint_piles)
-	# Main resets the run after scene instancing; restore identities only after loading.
-	Game.checkpoint_loaded.connect(_sync_checkpoint_pickups)
+	# Main resets the run after scene instancing; restore checkpoint state only after loading.
+	Game.checkpoint_loaded.connect(_sync_checkpoint_state)
 	Game.state_changed.connect(_on_state_changed)
 	if kind == Kind.CHECKPOINT and not is_in_group("checkpoint"):
 		add_to_group("checkpoint")
@@ -194,7 +194,7 @@ func _use_checkpoint() -> void:
 	get_parent().set_meta("checkpoint_order", route_order)
 	_lit = true
 	_flare = 1.6
-	var spot := global_position + Vector3(0.0, floor_offset + 0.1, 0.0)
+	var spot := _checkpoint_position()
 	var yaw := deg_to_rad(yaw_degrees)
 	Game.reach_checkpoint(spot, yaw)
 
@@ -220,7 +220,16 @@ func _pickup_id() -> String:
 	return "%d:%s" % [Game.level_index, get_path()]
 
 
-func _sync_checkpoint_pickups() -> void:
+func _checkpoint_position() -> Vector3:
+	return global_position + Vector3(0.0, floor_offset + 0.1, 0.0)
+
+
+func _sync_checkpoint_state() -> void:
+	if kind == Kind.CHECKPOINT:
+		# Recover route order from the saved transform, including older checkpoints.
+		if _checkpoint_position().is_equal_approx(Game.checkpoint_position):
+			get_parent().set_meta("checkpoint_order", route_order)
+		return
 	if kind == Kind.CRYSTAL:
 		_used = Game.collected_crystals.has(_pickup_id())
 	elif kind == Kind.PEBBLES:

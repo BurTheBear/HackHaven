@@ -52,6 +52,20 @@ func _make_pile_fixture(world: Node3D) -> Node3D:
 		fixture.add_child(pile)
 	return fixture
 
+func _make_checkpoint_fixture(world: Node3D) -> Node3D:
+	var fixture := Node3D.new()
+	fixture.name = "CheckpointPersistence"
+	world.add_child(fixture)
+	for order in [1, 5, 8]:
+		var checkpoint = load("res://scripts/trigger.gd").new()
+		checkpoint.name = "Checkpoint%d" % order
+		checkpoint.kind = checkpoint.Kind.CHECKPOINT
+		checkpoint.route_order = order
+		checkpoint.position = Vector3(order * 3.0, 1.0, 0.0)
+		checkpoint.build_visual = false
+		fixture.add_child(checkpoint)
+	return fixture
+
 func run() -> void:
 	game = root.get_node("Game")
 	settings = root.get_node("Settings")
@@ -886,6 +900,35 @@ func run() -> void:
 	if legacy_piles.has_section_key("save", "collected_piles"):
 		legacy_piles.erase_section_key("save", "collected_piles")
 	check(legacy_piles.save(game.RUN_SAVE_PATH) == OK and game.load_save() and game.pebbles == 3 and committed_pile._can_use_now() and later_pile._can_use_now(), "Legacy checkpoints without pile identities preserve inventory and previous pickup availability")
+	game.clear_save()
+	game.reset(Vector3.ZERO)
+	game.start()
+	var checkpoint_fixture := _make_checkpoint_fixture(world)
+	checkpoint_fixture.get_node("Checkpoint5")._activate()
+	var saved_checkpoint_position: Vector3 = game.checkpoint_position
+	var saved_checkpoint := ConfigFile.new()
+	check(saved_checkpoint.load(game.RUN_SAVE_PATH) == OK, "Later route checkpoint fixture saves")
+	checkpoint_fixture.queue_free()
+	await process_frame
+	game.reset(Vector3.ZERO)
+	checkpoint_fixture = _make_checkpoint_fixture(world)
+	check(game.load_save(), "Later route checkpoint continues into newly created triggers")
+	game.start()
+	var earlier_checkpoint = checkpoint_fixture.get_node("Checkpoint1")
+	check(not earlier_checkpoint._can_use_now(), "Continuation prevents a lower-order checkpoint from replacing the saved later checkpoint")
+	earlier_checkpoint._activate()
+	check(game.checkpoint_position.is_equal_approx(saved_checkpoint_position), "Backtracking after continuation preserves the saved respawn position")
+	checkpoint_fixture.get_node("Checkpoint8")._activate()
+	check(game.checkpoint_position.is_equal_approx(Vector3(24, 0.1, 0)) and not checkpoint_fixture.get_node("Checkpoint5")._can_use_now(), "Continuing still allows forward checkpoint progression and rejects backtracking afterward")
+	# Older saves contain the respawn transform but no explicit checkpoint route order.
+	if saved_checkpoint.has_section_key("save", "checkpoint_order"):
+		saved_checkpoint.erase_section_key("save", "checkpoint_order")
+	check(saved_checkpoint.save(game.RUN_SAVE_PATH) == OK, "Legacy route checkpoint fixture writes")
+	checkpoint_fixture.queue_free()
+	await process_frame
+	game.reset(Vector3.ZERO)
+	checkpoint_fixture = _make_checkpoint_fixture(world)
+	check(game.load_save() and not checkpoint_fixture.get_node("Checkpoint1")._can_use_now() and checkpoint_fixture.get_node("Checkpoint8")._can_use_now(), "Legacy checkpoint transforms also restore route ordering without blocking forward progression")
 	game.clear_save()
 	world.queue_free()
 	await process_frame
