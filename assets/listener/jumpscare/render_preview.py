@@ -1,11 +1,11 @@
-import bpy, os
+import bpy, os, sys
 O=os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0,O)
+from render_device import configure_cycles
 bpy.ops.wm.open_mainfile(filepath=O+'/Listener_Jumpscare.blend')
 s=bpy.context.scene
 prefs=bpy.context.preferences.addons['cycles'].preferences
-prefs.compute_device_type='METAL';prefs.get_devices()
-for device in prefs.devices:device.use=device.type=='METAL'
-s.cycles.device='GPU'
+configure_cycles(s,prefs,bpy.context)
 if not s.sequence_editor:
  s.sequence_editor_create().strips.new_sound('CC0 jumpscare mix',O+'/Jumpscare_Audio.wav',channel=1,frame_start=1)
 bpy.ops.file.pack_all()

@@ -1,7 +1,9 @@
-import bpy, math, os, json, random
+import bpy, math, os, json, random, sys
 from mathutils import Vector,Quaternion
 from math import sin,cos,pi
 O=os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0,O)
+from render_device import configure_cycles
 SRC=os.path.abspath(os.path.join(O,'..','Listener.blend'))
 bpy.ops.wm.open_mainfile(filepath=SRC)
 s=bpy.context.scene
@@ -166,9 +168,8 @@ s.render.resolution_x=1280;s.render.resolution_y=720;s.render.resolution_percent
 s.render.image_settings.file_format='PNG';s.render.film_transparent=False
 s.view_settings.view_transform='AgX';s.view_settings.exposure=-1.0
 s.render.use_motion_blur=True;s.render.motion_blur_shutter=.25
-prefs=bpy.context.preferences.addons['cycles'].preferences;prefs.compute_device_type='METAL';prefs.get_devices()
-for device in prefs.devices:device.use=device.type=='METAL'
-s.cycles.device='GPU'
+prefs=bpy.context.preferences.addons['cycles'].preferences
+configure_cycles(s,prefs,bpy.context)
 for f,label in [(1,'LISTEN • no attack yet'),(31,'IT HEARS YOU'),(44,'COIL'),(49,'LUNGE'),(57,'CONTACT'),(79,'BLACKOUT')]:s.timeline_markers.new(label,frame=f)
 s.frame_set(38)
 for screen in bpy.data.screens:
