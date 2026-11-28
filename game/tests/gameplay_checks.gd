@@ -172,7 +172,12 @@ func run() -> void:
 	check(not pickup._can_use_now() or baseline, "Dagger pickup inactive with combat off")
 	settings.damage_enabled = true
 	settings.changed.emit()
+	check(not pickup.visible and not pickup._can_use_now(), "Combat toggle does not reopen an already-owned dagger")
+	game.has_dagger = false
+	settings.changed.emit()
 	check(pickup.visible, "Combat toggle restores uncollected dagger")
+	game.has_dagger = true
+	settings.changed.emit()
 	check(player.can_attack(), "Dagger strike available with combat on")
 	game.player_health = game.player_max_health
 	game.damage_player(2)
@@ -806,6 +811,36 @@ func run() -> void:
 	if legacy_crystals.has_section_key("save", "collected_crystals"):
 		legacy_crystals.erase_section_key("save", "collected_crystals")
 	check(legacy_crystals.save(game.RUN_SAVE_PATH) == OK and game.load_save() and is_equal_approx(game.ping_radius, saved_crystal_radius) and game.crystals_found == 1, "Legacy checkpoints without crystal identities still retain their saved upgrades and counts")
+	game.clear_save()
+	var original_dagger_damage: bool = settings.damage_enabled
+	settings.damage_enabled = true
+	game.reset(Vector3(60, 0, 60))
+	game.start()
+	var dagger_events := [0]
+	var count_daggers := func(): dagger_events[0] += 1
+	game.dagger_picked.connect(count_daggers)
+	game.pick_dagger()
+	game.pick_dagger()
+	check(game.has_dagger and game.get_stat("daggers_found") == 1 and dagger_events[0] == 1, "Already-owned daggers cannot repeat ownership notifications or discovery statistics")
+	game.save_checkpoint()
+	game.reset(Vector3.ZERO)
+	var continued_dagger = load("res://scripts/trigger.gd").new()
+	continued_dagger.kind = continued_dagger.Kind.DAGGER
+	continued_dagger.build_visual = false
+	world.add_child(continued_dagger)
+	check(game.load_save(), "Dagger ownership checkpoint continues")
+	game.start()
+	check(not continued_dagger.visible and not continued_dagger._can_use_now(), "Continued dagger ownership hides and disables a fresh dagger pickup")
+	continued_dagger._activate()
+	check(game.get_stat("daggers_found") == 1 and dagger_events[0] == 1, "Reentering an already-owned dagger pickup cannot duplicate its saved discovery")
+	game.reset(Vector3.ZERO)
+	game.start()
+	check(continued_dagger.visible and continued_dagger._can_use_now(), "Fresh run state reopens unconsumed dagger pickups after clearing ownership")
+	continued_dagger._activate()
+	check(game.has_dagger and game.get_stat("daggers_found") == 1 and dagger_events[0] == 2 and continued_dagger._used and not continued_dagger.visible, "Fresh dagger pickup still grants ownership once and consumes the pickup")
+	game.dagger_picked.disconnect(count_daggers)
+	settings.damage_enabled = original_dagger_damage
+	settings.apply()
 	game.clear_save()
 	world.queue_free()
 	await process_frame

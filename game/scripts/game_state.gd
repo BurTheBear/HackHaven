@@ -365,7 +365,7 @@ func damage_player(amount: int, from: Vector3 = Vector3.ZERO) -> void:
 
 
 func pick_dagger() -> void:
-	if not damage_enabled():
+	if not damage_enabled() or has_dagger:
 		return
 	has_dagger = true
 	add_stat("daggers_found")
