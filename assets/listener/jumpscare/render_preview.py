@@ -1,3 +1,4 @@
+"""Resume frames 1-79 from the first missing PNG; skip fully rendered previews."""
 import bpy, os, sys
 O=os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0,O)
@@ -12,5 +13,10 @@ bpy.ops.file.pack_all()
 s.frame_set(38);s.render.filepath=O+'/frames/'
 bpy.ops.wm.save_as_mainfile(filepath=O+'/Listener_Jumpscare.blend')
 s.frame_start=1;s.frame_end=79
-while os.path.exists(O+'/frames/%04d.png'%s.frame_start):s.frame_start+=1
-bpy.ops.render.render(animation=True)
+start=s.frame_start
+while start<=s.frame_end and os.path.exists(O+'/frames/%04d.png'%start):start+=1
+if start<=s.frame_end:
+ s.frame_start=start
+ bpy.ops.render.render(animation=True)
+else:
+ print('JUMPSCARE_RENDER: All preview frames already exist.')
