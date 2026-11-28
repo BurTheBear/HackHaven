@@ -26,6 +26,19 @@ func _write_record_fixture(data: PackedByteArray) -> bool:
 	file.close()
 	return true
 
+func _make_crystal_fixture(world: Node3D) -> Node3D:
+	var fixture := Node3D.new()
+	fixture.name = "CrystalPersistence"
+	world.add_child(fixture)
+	for crystal_name in ["FirstRadius", "SecondRadius"]:
+		var crystal = load("res://scripts/trigger.gd").new()
+		crystal.name = crystal_name
+		crystal.kind = crystal.Kind.CRYSTAL
+		crystal.upgrade = game.Upgrade.PING_RADIUS
+		crystal.build_visual = false
+		fixture.add_child(crystal)
+	return fixture
+
 func run() -> void:
 	game = root.get_node("Game")
 	settings = root.get_node("Settings")
@@ -761,6 +774,39 @@ func run() -> void:
 		synchronized_nav._region.queue_free()
 	synchronized_nav.queue_free()
 	NavigationServer3D.map_set_active(nav_map, original_nav_active)
+	game.reset(Vector3(60, 0, 60))
+	game.start()
+	var crystal_fixture := _make_crystal_fixture(world)
+	var first_radius = crystal_fixture.get_node("FirstRadius")
+	first_radius._activate()
+	var saved_crystal_radius: float = game.ping_radius
+	check(game.crystals_found == 1 and game.upgrades == [game.Upgrade.PING_RADIUS] and not first_radius.visible, "First radius crystal applies its upgrade and is consumed")
+	game.save_checkpoint()
+	check(game.has_save(), "Collected crystal checkpoint saves")
+	crystal_fixture.queue_free()
+	await process_frame
+	game.reset(Vector3.ZERO)
+	crystal_fixture = _make_crystal_fixture(world)
+	first_radius = crystal_fixture.get_node("FirstRadius")
+	var second_radius = crystal_fixture.get_node("SecondRadius")
+	check(game.load_save(), "Collected crystal checkpoint continues into freshly created pickup nodes")
+	game.start()
+	check(first_radius._used and not first_radius.visible and not first_radius._can_use_now() and second_radius.visible and second_radius._can_use_now(), "Continuation hides only the exact collected crystal, not a different crystal with the same upgrade")
+	first_radius._activate()
+	check(game.crystals_found == 1 and is_equal_approx(game.ping_radius, saved_crystal_radius) and game.upgrades.size() == 1, "Saved crystals cannot duplicate their upgrade or collection count after continuation")
+	second_radius._activate()
+	check(game.crystals_found == 2 and is_equal_approx(game.ping_radius, saved_crystal_radius * 1.2) and game.upgrades.size() == 2, "An uncollected same-kind crystal still grants its separate upgrade")
+	crystal_fixture.queue_free()
+	await process_frame
+	game.reset(Vector3.ZERO)
+	crystal_fixture = _make_crystal_fixture(world)
+	check(crystal_fixture.get_node("FirstRadius")._can_use_now() and crystal_fixture.get_node("SecondRadius")._can_use_now(), "A fresh run does not inherit consumed crystal identities from the previous run")
+	var legacy_crystals := ConfigFile.new()
+	check(legacy_crystals.load(game.RUN_SAVE_PATH) == OK, "Legacy crystal checkpoint fixture loads")
+	if legacy_crystals.has_section_key("save", "collected_crystals"):
+		legacy_crystals.erase_section_key("save", "collected_crystals")
+	check(legacy_crystals.save(game.RUN_SAVE_PATH) == OK and game.load_save() and is_equal_approx(game.ping_radius, saved_crystal_radius) and game.crystals_found == 1, "Legacy checkpoints without crystal identities still retain their saved upgrades and counts")
+	game.clear_save()
 	world.queue_free()
 	await process_frame
 	await process_frame
