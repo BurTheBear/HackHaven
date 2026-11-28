@@ -39,6 +39,19 @@ func _make_crystal_fixture(world: Node3D) -> Node3D:
 		fixture.add_child(crystal)
 	return fixture
 
+func _make_pile_fixture(world: Node3D) -> Node3D:
+	var fixture := Node3D.new()
+	fixture.name = "PilePersistence"
+	world.add_child(fixture)
+	for pile_name in ["CommittedPile", "LaterPile"]:
+		var pile = load("res://scripts/trigger.gd").new()
+		pile.name = pile_name
+		pile.kind = pile.Kind.PEBBLES
+		pile.pebble_amount = 2
+		pile.build_visual = false
+		fixture.add_child(pile)
+	return fixture
+
 func run() -> void:
 	game = root.get_node("Game")
 	settings = root.get_node("Settings")
@@ -841,6 +854,38 @@ func run() -> void:
 	game.dagger_picked.disconnect(count_daggers)
 	settings.damage_enabled = original_dagger_damage
 	settings.apply()
+	game.clear_save()
+	game.reset(Vector3(60, 0, 60))
+	game.pebbles = 1
+	game.start()
+	var pile_fixture := _make_pile_fixture(world)
+	pile_fixture.get_node("CommittedPile")._activate()
+	game.reach_checkpoint(Vector3(60, 0, 60), 0.0)
+	check(game.checkpoint_pebbles == 3 and game.has_save(), "Collected pile inventory commits to a checkpoint")
+	pile_fixture.queue_free()
+	await process_frame
+	game.reset(Vector3.ZERO)
+	pile_fixture = _make_pile_fixture(world)
+	var committed_pile = pile_fixture.get_node("CommittedPile")
+	var later_pile = pile_fixture.get_node("LaterPile")
+	check(game.load_save(), "Pile checkpoint loads into newly created pickup nodes")
+	game.start()
+	check(committed_pile._used and not committed_pile.visible and not committed_pile._can_use_now() and later_pile.visible, "Continuation preserves the consumed checkpoint pile but leaves uncollected piles available")
+	committed_pile._activate()
+	check(game.pebbles == 3, "Continuing cannot collect stones already included in checkpoint inventory twice")
+	later_pile._activate()
+	check(game.pebbles == 5, "A separate uncommitted pile still adds its stones")
+	game.catch_player()
+	game.respawned()
+	check(game.pebbles == 3 and not committed_pile.visible and committed_pile._used and later_pile.visible and later_pile._can_use_now(), "Catch restoration keeps saved piles consumed while restoring post-checkpoint piles")
+	later_pile._activate()
+	game.respawned()
+	check(game.pebbles == 3 and later_pile.visible and later_pile._can_use_now() and not committed_pile.visible, "Manual restart also restores only post-checkpoint piles after continuation")
+	var legacy_piles := ConfigFile.new()
+	check(legacy_piles.load(game.RUN_SAVE_PATH) == OK, "Legacy pile checkpoint fixture loads")
+	if legacy_piles.has_section_key("save", "collected_piles"):
+		legacy_piles.erase_section_key("save", "collected_piles")
+	check(legacy_piles.save(game.RUN_SAVE_PATH) == OK and game.load_save() and game.pebbles == 3 and committed_pile._can_use_now() and later_pile._can_use_now(), "Legacy checkpoints without pile identities preserve inventory and previous pickup availability")
 	game.clear_save()
 	world.queue_free()
 	await process_frame
