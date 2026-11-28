@@ -41,6 +41,13 @@ func run() -> void:
 	check(bank._load_file("step") == last_step, "Missing earlier variants use the last mapped recording")
 	bank._file_cache["res://audio/freesound/step_alt2.wav"] = null
 	check(bank._load_file("step") is AudioStreamOggVorbis, "Missing all variants still uses the standalone fallback")
+	var pickup: AudioStream = bank.stream("pickup_pebbles")
+	var dagger_pickup: AudioStream = bank.stream("dagger_pickup")
+	check(dagger_pickup == pickup, "Dagger pickup reuses the existing pickup cue")
+	check(dagger_pickup.get_length() > 0.05, "Dagger pickup is not the unknown-sound silent fallback")
+	bank._cache.erase("dagger_pickup")
+	bank._cache["pickup_pebbles"] = bank._build("pickup_pebbles")
+	check(bank.stream("dagger_pickup") == bank._cache["pickup_pebbles"], "Dagger pickup also reuses synthesized pickup audio")
 	bank.free()
 	print("AUDIO_CHECKS: ", checks, " checks, ", failures.size(), " failures")
 	quit(0 if failures.is_empty() else 1)
