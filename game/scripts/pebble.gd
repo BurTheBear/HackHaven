@@ -34,6 +34,8 @@ func _ready() -> void:
 	body_entered.connect(_on_body_entered)
 	_trail = _make_trail()
 	add_child(_trail)
+	Settings.changed.connect(_sync_particles)
+	_sync_particles()
 
 
 func _physics_process(delta: float) -> void:
@@ -49,11 +51,7 @@ func _physics_process(delta: float) -> void:
 	var speed := linear_velocity.length()
 	_play_roll_click(speed, delta)
 
-	var want_trail := false
-	if speed > TRAIL_MIN_SPEED:
-		want_trail = true
-	if _trail.emitting != want_trail:
-		_trail.emitting = want_trail
+	_update_trail(speed)
 
 	if sleeping or speed < 0.1:
 		_rest += delta
@@ -61,6 +59,17 @@ func _physics_process(delta: float) -> void:
 		_rest = 0.0
 	if _rest >= REST_TIME or _life <= 0.0:
 		_fade_out()
+
+
+func _sync_particles() -> void:
+	_update_trail(linear_velocity.length())
+
+
+func _update_trail(speed: float) -> void:
+	var want_trail := Settings.particles and not _fading and speed > TRAIL_MIN_SPEED
+	if _trail.emitting != want_trail:
+		_trail.emitting = want_trail
+	_trail.visible = Settings.particles
 
 
 func _play_roll_click(speed: float, delta: float) -> void:

@@ -296,6 +296,47 @@ func run() -> void:
 		InputMap.action_add_event("ping", event)
 	key_style._keys_loaded = original_keys_loaded
 	check(DirAccess.remove_absolute(key_style.KEYS_PATH) == OK, "Key fixture is removed")
+	var original_particles: bool = settings.particles
+	settings.particles = false
+	settings.apply()
+	var particle_level = load("res://scripts/level.gd").new()
+	world.add_child(particle_level)
+	particle_level.set_process(false)
+	var trail_pebble = load("res://scenes/pebble.tscn").instantiate()
+	world.add_child(trail_pebble)
+	trail_pebble.set_physics_process(false)
+	trail_pebble.position = Vector3(60, 2, 60)
+	trail_pebble.linear_velocity = Vector3(2, 0, 0)
+	check(not particle_level._motes.emitting and not trail_pebble._trail.emitting, "Disabled particle setting is respected when effects are created")
+	trail_pebble._physics_process(0.0)
+	check(not trail_pebble._trail.emitting, "Moving pebbles do not emit disabled trails")
+	settings.particles = true
+	settings.apply()
+	trail_pebble._physics_process(0.0)
+	echo_system.emit_ping(player.global_position, 22.0)
+	echo_system._process(0.1)
+	particle_level._update_motes(player, false)
+	check(particle_level._motes.visible and particle_level._motes.emitting and trail_pebble._trail.emitting, "Enabled particles retain echo-lit motes and moving trails")
+	settings.particles = false
+	settings.apply()
+	check(not particle_level._motes.visible and not particle_level._motes.emitting and not trail_pebble._trail.visible and not trail_pebble._trail.emitting, "Disabling particles immediately hides and stops both effects")
+	particle_level._update_motes(player, false)
+	trail_pebble._physics_process(0.0)
+	check(not particle_level._motes.visible and not trail_pebble._trail.emitting, "Effect updates cannot reactivate disabled particles")
+	settings.particles = true
+	settings.apply()
+	trail_pebble.linear_velocity = Vector3(0.5, 0, 0)
+	trail_pebble._physics_process(0.0)
+	check(particle_level._motes.emitting and not trail_pebble._trail.emitting, "Reenabled particles retain the existing trail speed threshold")
+	trail_pebble.linear_velocity = Vector3(2, 0, 0)
+	trail_pebble._fade_out()
+	settings.particles = false
+	settings.apply()
+	settings.particles = true
+	settings.apply()
+	check(not trail_pebble._trail.emitting, "Changing particle settings does not restart a fading pebble trail")
+	settings.particles = original_particles
+	settings.apply()
 	world.queue_free()
 	await process_frame
 	await process_frame

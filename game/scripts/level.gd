@@ -97,6 +97,7 @@ func _ready() -> void:
 	_apply(true)
 	_find_daylights()
 	_make_motes()
+	Settings.changed.connect(_sync_particles)
 
 
 func reveal_colors() -> void:
@@ -534,6 +535,7 @@ func _daylight_closeness(distance: float) -> float:
 func _make_motes() -> void:
 	_motes = CPUParticles3D.new()
 	_motes.name = "DustMotes"
+	_motes.emitting = Settings.particles
 	_motes.amount = 90
 	_motes.lifetime = 7.0
 	_motes.preprocess = 7.0
@@ -565,8 +567,14 @@ func _make_motes() -> void:
 		_motes.global_position = ($PlayerSpawn as Node3D).global_position + Vector3.UP * 1.3
 
 
+func _sync_particles() -> void:
+	_motes.emitting = Settings.particles
+	if not Settings.particles:
+		_motes.visible = false
+
+
 func _update_motes(player: Node3D, won: bool) -> void:
-	if _motes == null:
+	if _motes == null or not Settings.particles:
 		return
 	_motes.global_position = player.global_position + Vector3.UP * 1.3
 	var age := Echo.time_since_player_ping()
