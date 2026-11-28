@@ -946,6 +946,30 @@ func run() -> void:
 	checkpoint_fixture = _make_checkpoint_fixture(world)
 	check(game.load_save() and not checkpoint_fixture.get_node("Checkpoint1")._can_use_now() and checkpoint_fixture.get_node("Checkpoint8")._can_use_now(), "Legacy checkpoint transforms also restore route ordering without blocking forward progression")
 	game.clear_save()
+	game.reset(Vector3.ZERO)
+	game.start()
+	var checkpoint_messages: Array[String] = []
+	var capture_checkpoint_message := func(text: String): checkpoint_messages.append(text)
+	game.subtitle.connect(capture_checkpoint_message)
+	check(DirAccess.make_dir_absolute(game.RUN_SAVE_PATH) == OK, "Blocked checkpoint save-path fixture prepares")
+	var failed_checkpoint_position := Vector3(7, 0.1, -9)
+	game.pebbles = 2
+	game.reach_checkpoint(failed_checkpoint_position, 1.25)
+	var failed_checkpoint_save: Variant = game.save_checkpoint()
+	check(failed_checkpoint_save == false and not game.has_save(), "Checkpoint write failure is reported rather than claiming persisted progress")
+	check(checkpoint_messages.any(func(text: String): return text.contains("could not be saved")), "Failed checkpoint persistence notifies the player")
+	game.pebbles = 0
+	game.respawned()
+	check(game.checkpoint_position == failed_checkpoint_position and is_equal_approx(game.checkpoint_yaw, 1.25) and game.pebbles == 2 and game.state == game.State.PLAYING, "A failed disk write preserves the usable in-memory checkpoint")
+	check(DirAccess.remove_absolute(game.RUN_SAVE_PATH) == OK, "Blocked checkpoint save-path fixture clears")
+	checkpoint_messages.clear()
+	var successful_checkpoint_save: Variant = game.save_checkpoint()
+	var recovered_checkpoint := ConfigFile.new()
+	check(successful_checkpoint_save == true and recovered_checkpoint.load(game.RUN_SAVE_PATH) == OK and recovered_checkpoint.get_value("save", "checkpoint_position", Vector3.ZERO) == failed_checkpoint_position and recovered_checkpoint.get_value("save", "pebbles", 0) == 2, "Checkpoint persistence can retry successfully after the path recovers")
+	game.reach_checkpoint(Vector3(8, 0.1, -10), 0.5)
+	check(checkpoint_messages.is_empty() and game.has_save(), "Successful checkpoint writes do not show a failure notification")
+	game.subtitle.disconnect(capture_checkpoint_message)
+	game.clear_save()
 	world.queue_free()
 	await process_frame
 	await process_frame
