@@ -424,15 +424,15 @@ func load_save() -> bool:
 	ping_radius = float(cfg.get_value("save", "ping_radius", 22.0))
 	ping_cooldown = float(cfg.get_value("save", "ping_cooldown", 2.0))
 	upgrades.clear()
-	for value in cfg.get_value("save", "upgrades", []):
+	for value in _read_array(cfg, "upgrades"):
 		upgrades.append(int(value))
 	logs_found.clear()
-	for value in cfg.get_value("save", "logs_found", []):
+	for value in _read_array(cfg, "logs_found"):
 		logs_found.append(int(value))
 	log_texts = _read_dictionary(cfg, "log_texts")
 	crystals_found = int(cfg.get_value("save", "crystals_found", 0))
 	journal_found.clear()
-	for value in cfg.get_value("save", "journal_found", []):
+	for value in _read_array(cfg, "journal_found"):
 		journal_found.append(int(value))
 	journal_texts = _read_dictionary(cfg, "journal_texts")
 	stats = _read_dictionary(cfg, "stats")
@@ -443,6 +443,15 @@ func load_save() -> bool:
 	pebbles = checkpoint_pebbles
 	pebbles_changed.emit(pebbles)
 	return true
+
+
+## Integers are iterable in GDScript, but are not saved collection data.
+func _read_array(cfg: ConfigFile, key: String) -> Array:
+	var value: Variant = cfg.get_value("save", key, [])
+	if value is Array:
+		return value
+	push_warning("Game: ignoring non-array checkpoint field '%s'." % key)
+	return []
 
 
 ## Treat a missing or invalid field as empty so the rest of the checkpoint can load.
