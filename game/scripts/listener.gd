@@ -1013,6 +1013,7 @@ func die() -> void:
 	breath.stop()
 	voice.stop()
 	_steps.stop()
+	_mouth.stop()
 	Sfx.play_3d("listener_death", global_position + Vector3.UP * 1.2, 2.0, &"Cave", randf_range(0.85, 0.95), 6.0, 50.0)
 	_caption("[a long dying shriek]", 0.5, 60.0)
 	Game.add_stat("kills")

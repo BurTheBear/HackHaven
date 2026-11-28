@@ -629,6 +629,18 @@ func run() -> void:
 		check(game.load_save() and game.challenge == "no_ping", "Invalid checkpoint challenges cannot replace the current choice")
 	game.challenge = original_saved_challenge
 	game.clear_save()
+	var vocal_listener = load("res://scenes/listener.tscn").instantiate()
+	world.add_child(vocal_listener)
+	vocal_listener.set_process(false)
+	vocal_listener.set_physics_process(false)
+	var sound_bank: Node = root.get_node("Sfx")
+	vocal_listener._sniff()
+	check(vocal_listener._mouth.playing and vocal_listener._mouth.stream == sound_bank.call("stream", "sniff"), "Living Listeners still play their sniff through the mouth channel")
+	vocal_listener._gave_chase = true
+	vocal_listener._end_search()
+	check(vocal_listener._mouth.playing and vocal_listener._mouth.stream == sound_bank.call("stream", "exhale"), "Living Listeners still exhale after giving up their search")
+	vocal_listener.die()
+	check(not vocal_listener._mouth.playing, "Listener death stops the mouth sound along with other living audio")
 	world.queue_free()
 	await process_frame
 	await process_frame
