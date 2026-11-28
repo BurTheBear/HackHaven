@@ -6,6 +6,8 @@ signal player_caught
 signal checkpoint_reached
 ## Reset uncommitted pickups when manual restart restores checkpoint inventory.
 signal checkpoint_restored
+## Apply persisted pickup identities after checkpoint fields have been restored.
+signal checkpoint_loaded
 signal game_won
 signal subtitle(text: String)
 # Signals shared by the UI, player, level, audio, and AI.
@@ -59,6 +61,8 @@ var current_zone := ""
 var stats := {}
 var logs_found: Array[int] = []
 var crystals_found := 0
+## Level-scoped scene paths identify crystals, including ones sharing an upgrade kind.
+var collected_crystals := {}
 var player_max_health := 20
 var player_health := 20
 var has_dagger := false
@@ -188,6 +192,7 @@ func reset(spawn: Vector3) -> void:
 	stats = {}
 	logs_found.clear()
 	crystals_found = 0
+	collected_crystals = {}
 	upgrades.clear()
 	log_texts = {}
 	journal_found.clear()
@@ -420,6 +425,7 @@ func save_checkpoint() -> void:
 	cfg.set_value("save", "logs_found", Array(logs_found))
 	cfg.set_value("save", "log_texts", log_texts)
 	cfg.set_value("save", "crystals_found", crystals_found)
+	cfg.set_value("save", "collected_crystals", collected_crystals)
 	cfg.set_value("save", "journal_found", Array(journal_found))
 	cfg.set_value("save", "journal_texts", journal_texts)
 	cfg.set_value("save", "stats", stats)
@@ -459,6 +465,7 @@ func load_save() -> bool:
 		logs_found.append(int(value))
 	log_texts = _read_dictionary(cfg, "log_texts")
 	crystals_found = int(cfg.get_value("save", "crystals_found", 0))
+	collected_crystals = _read_dictionary(cfg, "collected_crystals")
 	journal_found.clear()
 	for value in _read_array(cfg, "journal_found"):
 		journal_found.append(int(value))
@@ -470,6 +477,7 @@ func load_save() -> bool:
 	has_dagger = bool(cfg.get_value("save", "has_dagger", false))
 	pebbles = checkpoint_pebbles
 	pebbles_changed.emit(pebbles)
+	checkpoint_loaded.emit()
 	return true
 
 

@@ -59,6 +59,8 @@ func _ready() -> void:
 	Game.checkpoint_reached.connect(_on_checkpoint_reached)
 	Game.player_caught.connect(_restore_checkpoint_piles)
 	Game.checkpoint_restored.connect(_restore_checkpoint_piles)
+	# Main resets the run after scene instancing; restore identities only after loading.
+	Game.checkpoint_loaded.connect(_sync_checkpoint_crystal)
 	Game.state_changed.connect(_on_state_changed)
 	if kind == Kind.CHECKPOINT and not is_in_group("checkpoint"):
 		add_to_group("checkpoint")
@@ -171,6 +173,8 @@ func _can_use_now() -> bool:
 		return false
 	if _used:
 		return false
+	if kind == Kind.CRYSTAL and Game.collected_crystals.has(_crystal_id()):
+		return false
 	# Leave a pile for later if the player can't carry more pebbles.
 	if kind == Kind.PEBBLES and Game.pebbles >= Game.max_pebbles:
 		return false
@@ -197,11 +201,24 @@ func _use_pebbles() -> void:
 
 
 func _use_crystal() -> void:
+	Game.collected_crystals[_crystal_id()] = true
 	Game.crystals_found += 1
 	Game.add_stat("crystals")
 	var upgrade_text: String = Game.apply_upgrade(upgrade)
 	Game.show_subtitle(upgrade_text)
 	hide()
+
+
+## Keep crystal scene paths stable so existing checkpoints retain their pickup identities.
+func _crystal_id() -> String:
+	return "%d:%s" % [Game.level_index, get_path()]
+
+
+func _sync_checkpoint_crystal() -> void:
+	if kind != Kind.CRYSTAL:
+		return
+	_used = Game.collected_crystals.has(_crystal_id())
+	visible = not _used
 
 
 func _use_hint() -> void:
