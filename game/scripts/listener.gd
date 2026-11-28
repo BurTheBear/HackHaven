@@ -328,7 +328,6 @@ func _physics_process(delta: float) -> void:
 	if is_dead:
 		return
 	_attack_cd = maxf(_attack_cd - delta, 0.0)
-	_flash = maxf(_flash - delta * 4.0, 0.0)
 	if _stagger > 0.0:
 		_stagger -= delta
 		velocity.x = 0.0
@@ -464,6 +463,8 @@ func _do_search(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	# Finish cosmetic hit flashes even after death disables physics.
+	_flash = maxf(_flash - delta * 4.0, 0.0)
 	# A double pulse makes the outline readable as a heartbeat without relying on color.
 	# Speed it up for hunts and slow it down during sleep.
 	var rate := 0.7
