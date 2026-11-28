@@ -259,6 +259,7 @@ func _on_zone(zone_name: String) -> void:
 		var word := str(w)
 		if word in z:
 			_last_zone = true
+			break
 	var preset := _preset_for(z)
 	Sfx.set_reverb(preset, 2.5)
 
