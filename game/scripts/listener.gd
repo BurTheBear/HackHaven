@@ -482,7 +482,7 @@ func _process(delta: float) -> void:
 	if is_dead:
 		beat = 0.0
 	var col := RED * (0.6 + 0.7 * beat)
-	if _flash > 0.0:
+	if _flash > 0.0 and not Settings.no_flash:
 		var flash_amount := clampf(_flash, 0.0, 1.0)
 		col = col.lerp(Color(1.6, 1.6, 1.6), flash_amount)
 	_material.set_shader_parameter("echo_color", col)

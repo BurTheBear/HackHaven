@@ -695,6 +695,38 @@ func run() -> void:
 	game.checkpoint_pebbles = original_pile_checkpoint
 	game.times_caught = original_pile_catches
 	game.state = original_pile_state
+	var original_no_flash: bool = settings.no_flash
+	var original_no_flash_damage: bool = settings.damage_enabled
+	settings.damage_enabled = true
+	settings.no_flash = false
+	var no_flash_listener = load("res://scenes/listener.tscn").instantiate()
+	world.add_child(no_flash_listener)
+	no_flash_listener.set_process(false)
+	no_flash_listener.set_physics_process(false)
+	no_flash_listener._pulse = 0.4
+	no_flash_listener._process(0.0)
+	var unflashed_color: Color = no_flash_listener._material.get_shader_parameter("echo_color")
+	no_flash_listener.take_damage(1)
+	no_flash_listener._process(0.0)
+	var default_hit_color: Color = no_flash_listener._material.get_shader_parameter("echo_color")
+	check(default_hit_color.is_equal_approx(Color(1.6, 1.6, 1.6)), "Default combat mode still displays the white Listener hit flash")
+	settings.no_flash = true
+	no_flash_listener._process(0.0)
+	var accessible_hit_color: Color = no_flash_listener._material.get_shader_parameter("echo_color")
+	check(accessible_hit_color.is_equal_approx(unflashed_color) and no_flash_listener.health == no_flash_listener.max_health - 1, "No flashing suppresses the white hit effect without hiding the normal outline or preventing damage")
+	no_flash_listener._process(0.3)
+	var decayed_accessible_color: Color = no_flash_listener._material.get_shader_parameter("echo_color")
+	settings.no_flash = false
+	no_flash_listener._process(0.0)
+	var reenabled_color: Color = no_flash_listener._material.get_shader_parameter("echo_color")
+	check(is_zero_approx(no_flash_listener._flash) and reenabled_color.is_equal_approx(decayed_accessible_color), "Disabled hit flashes still expire rather than replaying when the option changes")
+	settings.no_flash = true
+	no_flash_listener.take_damage(no_flash_listener.max_health)
+	no_flash_listener._process(0.0)
+	var accessible_death_color: Color = no_flash_listener._material.get_shader_parameter("echo_color")
+	check(accessible_death_color.is_equal_approx(no_flash_listener.RED * 0.6), "No flashing also suppresses lethal-hit flashes while retaining the dead outline")
+	settings.no_flash = original_no_flash
+	settings.damage_enabled = original_no_flash_damage
 	world.queue_free()
 	await process_frame
 	await process_frame
