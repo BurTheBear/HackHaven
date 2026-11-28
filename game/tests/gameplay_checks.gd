@@ -194,6 +194,39 @@ func run() -> void:
 	check(map._points.size() == 1 and map._point_at(0) == Vector2(player.position.x, player.position.z), "New run clears wrapped map history")
 	player.position = original_position
 	map.queue_free()
+	var indicators: Control = load("res://scripts/ui_indicators.gd").new()
+	var redraws: Array[int] = [0]
+	indicators.draw.connect(func(): redraws[0] += 1)
+	world.add_child(indicators)
+	indicators.set_process(false)
+	await process_frame
+	await process_frame
+	var initial_redraws: int = redraws[0]
+	indicators._process(0.1)
+	await process_frame
+	await process_frame
+	check(redraws[0] == initial_redraws, "Empty sound indicators do not redraw every frame")
+	indicators._on_alert(Vector3.ZERO)
+	indicators._process(0.1)
+	await process_frame
+	await process_frame
+	check(redraws[0] > initial_redraws, "Active sound indicators still redraw")
+	var active_redraws: int = redraws[0]
+	indicators._process(3.0)
+	await process_frame
+	await process_frame
+	check(indicators._arcs.is_empty() and redraws[0] > active_redraws, "Expired sound indicators redraw once to clear")
+	var cleared_redraws: int = redraws[0]
+	indicators._process(0.1)
+	await process_frame
+	await process_frame
+	check(redraws[0] == cleared_redraws, "Cleared sound indicators remain idle")
+	indicators._on_alert(Vector3.ZERO)
+	indicators._on_state(game.State.TITLE)
+	await process_frame
+	await process_frame
+	check(indicators._arcs.is_empty() and redraws[0] > cleared_redraws, "Title reset explicitly clears indicator drawing")
+	indicators.queue_free()
 	world.queue_free()
 	await process_frame
 	await process_frame
