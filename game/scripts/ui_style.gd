@@ -248,10 +248,14 @@ static func _decode(d: Dictionary) -> InputEvent:
 		"key":
 			var k := InputEventKey.new()
 			k.physical_keycode = int(d.get("code", 0)) as Key
+			if k.physical_keycode == 0:
+				return null
 			return k
 		"mouse":
 			var m := InputEventMouseButton.new()
 			m.button_index = int(d.get("button", 1)) as MouseButton
+			if m.button_index == 0:
+				return null
 			return m
 	return null
 
@@ -272,15 +276,23 @@ static func load_keys() -> void:
 		var list: Variant = cfg.get_value("keys", action, [])
 		if not (list is Array):
 			continue
+		var decoded: Array[InputEvent] = []
+		for saved in list:
+			var new_event: InputEvent = null
+			if saved is Dictionary:
+				new_event = _decode(saved)
+			if new_event != null:
+				decoded.append(new_event)
+			else:
+				push_warning("UiStyle: ignoring invalid saved binding for '%s'." % action)
+		# An unusable record must not remove working controls; an explicit empty list still can.
+		if not list.is_empty() and decoded.is_empty():
+			continue
 		for ev in InputMap.action_get_events(action):
 			if not _is_pad(ev):
 				InputMap.action_erase_event(action, ev)
-		for saved in list:
-			if not (saved is Dictionary):
-				continue
-			var new_event: InputEvent = _decode(saved)
-			if new_event != null:
-				InputMap.action_add_event(action, new_event)
+		for new_event in decoded:
+			InputMap.action_add_event(action, new_event)
 
 
 static func save_keys() -> void:

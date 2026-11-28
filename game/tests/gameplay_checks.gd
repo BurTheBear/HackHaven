@@ -260,6 +260,42 @@ func run() -> void:
 	check(checkpoint.save(game.RUN_SAVE_PATH) == OK, "Valid collection fixture saves")
 	game.reset(Vector3.ZERO)
 	check(game.load_save() and game.upgrades == [1, 2] and game.logs_found == [3] and game.journal_found == [4], "Valid saved collections retain their values")
+	var key_style := preload("res://scripts/ui_style.gd")
+	var original_bindings: Array[InputEvent] = InputMap.action_get_events("ping")
+	var original_keys_loaded: bool = key_style._keys_loaded
+	var pad_bindings: Array[InputEvent] = []
+	for event in original_bindings:
+		if key_style._is_pad(event):
+			pad_bindings.append(event)
+	var keys := ConfigFile.new()
+	keys.set_value("keys", "ping", [42, {"type": "unknown"}, {"type": "key", "code": 0}, {"type": "mouse", "button": 0}])
+	check(keys.save(key_style.KEYS_PATH) == OK, "Malformed key fixture saves")
+	key_style._keys_loaded = false
+	key_style.load_keys()
+	check(InputMap.action_get_events("ping") == original_bindings, "Malformed saved bindings preserve working controls")
+	keys.set_value("keys", "ping", [{"type": "unknown"}, {"type": "key", "code": KEY_P}, {"type": "mouse", "button": MOUSE_BUTTON_RIGHT}])
+	check(keys.save(key_style.KEYS_PATH) == OK, "Mixed key fixture saves")
+	key_style._keys_loaded = false
+	key_style.load_keys()
+	var non_pad_bindings: Array[InputEvent] = []
+	var restored_pads: Array[InputEvent] = []
+	for event in InputMap.action_get_events("ping"):
+		if key_style._is_pad(event):
+			restored_pads.append(event)
+		else:
+			non_pad_bindings.append(event)
+	check(non_pad_bindings.size() == 2 and non_pad_bindings[0] is InputEventKey and non_pad_bindings[0].physical_keycode == KEY_P and non_pad_bindings[1] is InputEventMouseButton and non_pad_bindings[1].button_index == MOUSE_BUTTON_RIGHT, "Valid saved key and mouse survive malformed neighboring entry")
+	check(restored_pads == pad_bindings, "Loading saved keys preserves controller bindings")
+	keys.set_value("keys", "ping", [])
+	check(keys.save(key_style.KEYS_PATH) == OK, "Empty key fixture saves")
+	key_style._keys_loaded = false
+	key_style.load_keys()
+	check(InputMap.action_get_events("ping") == pad_bindings, "Explicit empty bindings still clear keyboard and mouse")
+	InputMap.action_erase_events("ping")
+	for event in original_bindings:
+		InputMap.action_add_event("ping", event)
+	key_style._keys_loaded = original_keys_loaded
+	check(DirAccess.remove_absolute(key_style.KEYS_PATH) == OK, "Key fixture is removed")
 	world.queue_free()
 	await process_frame
 	await process_frame
