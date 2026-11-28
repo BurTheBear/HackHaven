@@ -70,6 +70,7 @@ func _ready() -> void:
 	set_process(_visual != null or kind == Kind.VOICE_LOG)
 	if kind == Kind.DAGGER:
 		Settings.changed.connect(_sync_combat_pickup)
+		Game.dagger_picked.connect(_sync_combat_pickup)
 		_sync_combat_pickup()
 	# Check overlap on load because the player can already be inside a second-level trigger.
 	if Game.state == Game.State.PLAYING:
@@ -77,12 +78,14 @@ func _ready() -> void:
 
 
 func _sync_combat_pickup() -> void:
-	visible = Game.damage_enabled() and not _used
+	visible = Game.damage_enabled() and not Game.has_dagger and not _used
 	if visible and _player_inside and Game.state == Game.State.PLAYING:
 		_activate()
 
 
 func _on_state_changed(state: int) -> void:
+	if kind == Kind.DAGGER:
+		_sync_combat_pickup()
 	# Starting a run must check overlap again: the title screen ignored the spawn area's body_entered.
 	if state == Game.State.PLAYING and not _overlap_checked:
 		_check_overlap()
@@ -169,7 +172,7 @@ func _send_level_event() -> void:
 
 
 func _can_use_now() -> bool:
-	if kind == Kind.DAGGER and not Game.damage_enabled():
+	if kind == Kind.DAGGER and (not Game.damage_enabled() or Game.has_dagger):
 		return false
 	if _used:
 		return false
