@@ -18,6 +18,8 @@ const STEP_FADE := 0.5
 var _origins: Array[Vector3] = []
 var _ages: Array[float] = []
 var _radii: Array[float] = []
+var _ping_names: Array[StringName] = []
+var _radius_names: Array[StringName] = []
 var _step_glow := 0.0
 var _since_player_ping := 99.0
 var _player_ping_radius := 22.0
@@ -34,6 +36,11 @@ func _ready() -> void:
 	_ages.fill(-1.0)
 	_radii.resize(SLOTS)
 	_radii.fill(22.0)
+	_ping_names.resize(SLOTS)
+	_radius_names.resize(SLOTS)
+	for i in SLOTS:
+		_ping_names[i] = StringName("ping_" + str(i))
+		_radius_names[i] = StringName("ping_radius_" + str(i))
 
 
 func emit_ping(origin: Vector3, max_radius: float = 22.0, loud: bool = true, is_pebble: bool = false) -> void:
@@ -106,8 +113,8 @@ func _process(delta: float) -> void:
 				_ages[i] = -1.0
 		var origin := _origins[i]
 		var ping_value := Vector4(origin.x, origin.y, origin.z, _ages[i])
-		RenderingServer.global_shader_parameter_set("ping_" + str(i), ping_value)
-		RenderingServer.global_shader_parameter_set("ping_radius_" + str(i), _radii[i])
+		RenderingServer.global_shader_parameter_set(_ping_names[i], ping_value)
+		RenderingServer.global_shader_parameter_set(_radius_names[i], _radii[i])
 
 	_step_glow = _step_glow - delta / STEP_FADE
 	if _step_glow < 0.0:
