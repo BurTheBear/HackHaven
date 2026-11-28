@@ -225,7 +225,7 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	var has_input := input.length() > 0.1
+	var has_input := input.length_squared() > 0.01
 	_update_modes(can_act, has_input, delta)
 	_jump_cooldown = maxf(_jump_cooldown - delta, 0.0)
 	if can_act and _jump_cooldown <= 0.0 and is_on_floor() and Input.is_action_just_pressed("jump"):
