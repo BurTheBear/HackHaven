@@ -371,11 +371,17 @@ func _set_state(new_state: State) -> void:
 
 # Checkpoint persistence
 
+## Offer continuation only when the required respawn coordinate is usable.
 func has_save() -> bool:
 	var cfg := ConfigFile.new()
 	if cfg.load(RUN_SAVE_PATH) != OK:
 		return false
-	return cfg.has_section_key("save", "checkpoint_position")
+	return _has_valid_checkpoint_position(cfg)
+
+
+func _has_valid_checkpoint_position(cfg: ConfigFile) -> bool:
+	var saved_position: Variant = cfg.get_value("save", "checkpoint_position", null)
+	return saved_position is Vector3 and saved_position.is_finite()
 
 
 func saved_level_index() -> int:
@@ -409,12 +415,13 @@ func save_checkpoint() -> void:
 
 
 ## Call after a reset so omitted fields keep their defaults.
-## Without a readable save and a checkpoint position, there is nothing to restore.
+## Validate the required respawn coordinate before applying any saved fields.
 func load_save() -> bool:
 	var cfg := ConfigFile.new()
 	if cfg.load(RUN_SAVE_PATH) != OK:
 		return false
-	if not cfg.has_section_key("save", "checkpoint_position"):
+	if not _has_valid_checkpoint_position(cfg):
+		push_warning("Game: ignoring save with a missing, invalid or non-finite checkpoint position.")
 		return false
 	level_index = int(cfg.get_value("save", "level_index", 0))
 	checkpoint_position = cfg.get_value("save", "checkpoint_position", Vector3.ZERO)

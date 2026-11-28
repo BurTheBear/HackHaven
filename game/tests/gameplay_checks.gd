@@ -260,6 +260,20 @@ func run() -> void:
 	check(checkpoint.save(game.RUN_SAVE_PATH) == OK, "Valid collection fixture saves")
 	game.reset(Vector3.ZERO)
 	check(game.load_save() and game.upgrades == [1, 2] and game.logs_found == [3] and game.journal_found == [4], "Valid saved collections retain their values")
+	var previous_position: Vector3 = game.checkpoint_position
+	var previous_level: int = game.level_index
+	for invalid_position in [Vector3(NAN, 0, 0), Vector3(INF, 0, 0), "not a position"]:
+		checkpoint.set_value("save", "level_index", 1)
+		checkpoint.set_value("save", "checkpoint_position", invalid_position)
+		check(checkpoint.save(game.RUN_SAVE_PATH) == OK, "Invalid position fixture saves")
+		check(not game.has_save(), "Invalid checkpoint position is not offered for continuation")
+		check(not game.load_save() and game.checkpoint_position == previous_position and game.level_index == previous_level, "Invalid checkpoint position is rejected before changing run state")
+		game.checkpoint_position = previous_position
+		game.level_index = previous_level
+	checkpoint.set_value("save", "level_index", previous_level)
+	for valid_position in [Vector3.ZERO, previous_position]:
+		checkpoint.set_value("save", "checkpoint_position", valid_position)
+		check(checkpoint.save(game.RUN_SAVE_PATH) == OK and game.has_save() and game.load_save() and game.checkpoint_position == valid_position, "Finite checkpoint positions remain available and loadable")
 	var key_style := preload("res://scripts/ui_style.gd")
 	var original_bindings: Array[InputEvent] = InputMap.action_get_events("ping")
 	var original_keys_loaded: bool = key_style._keys_loaded
