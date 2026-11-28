@@ -205,6 +205,7 @@ const STAND_INS := {
 	"listener_death": "shriek",
 	"dagger_swing": "scrape",
 	"dagger_hit": "knock",
+	"dagger_pickup": "pickup_pebbles",
 	"player_hurt": "bump",
 	"whisper_ambience": "tape_hiss",
 }
