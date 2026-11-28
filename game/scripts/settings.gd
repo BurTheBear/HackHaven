@@ -29,7 +29,7 @@ var fps_limit := 3  ## Index into FPS_LIMITS, not a frame count.
 var show_fps := false
 var render_scale := 1.0  ## Viewport scale from 0.5 to 1.0.
 var brightness := 1.0  ## Environment brightness multiplier (0.6-1.6).
-var particles := true
+var particles := true  ## Dust motes and pebble trails; applies immediately to existing effects.
 var head_bob := false
 var landing_motion := true
 
