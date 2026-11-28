@@ -1,7 +1,7 @@
 extends Node
 ## Bake navigation from the level's Cave CSG at runtime so Listeners can route around rock.
 ## Bake after level load. Use a synchronous bake for the single-threaded web build.
-## Until the map is ready (or if the bake fails), Listeners move in straight lines.
+## Until the map is ready (or if baking/synchronization fails), Listeners move in straight lines.
 
 const AGENT_RADIUS := 0.5
 const AGENT_HEIGHT := 2.0
@@ -56,13 +56,18 @@ func _bake() -> void:
 	_region.transform = cave.transform
 
 	# A new region cannot serve paths until the navigation map syncs.
+	var map_synced := false
 	for i in 180:
 		await get_tree().physics_frame
 		if not is_instance_valid(_region):
 			return
 		var now := NavigationServer3D.map_get_iteration_id(map)
 		if now != before:
+			map_synced = true
 			break
+	if not map_synced:
+		push_warning("AiNav: navigation map synchronization timed out; Listeners move in straight lines.")
+		return
 	await get_tree().physics_frame
 	nav_ready = is_instance_valid(_region)
 
