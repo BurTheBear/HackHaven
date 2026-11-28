@@ -405,6 +405,22 @@ func run() -> void:
 	cutscene._do_skip()
 	await cutscene._end("checks", true)
 	game.state = original_cutscene_state
+	var original_camera_shake: float = settings.camera_shake
+	cutscene.shake_amount = 0.1
+	for shake_setting in [-0.5, 0.0, 0.3, 0.75, 1.0, 2.0]:
+		settings.camera_shake = shake_setting
+		settings.apply()
+		var expected_shake: float = 0.1 * clampf(shake_setting, 0.0, 1.0)
+		if shake_setting <= 0.4:
+			expected_shake *= 0.2
+		seed(918)
+		var expected_horizontal := randf_range(-expected_shake, expected_shake)
+		var expected_vertical := randf_range(-expected_shake, expected_shake)
+		seed(918)
+		cutscene._update_camera()
+		check(is_equal_approx(cutscene._cam.h_offset, expected_horizontal) and is_equal_approx(cutscene._cam.v_offset, expected_vertical), "Cutscene camera respects clamped shake intensity and legacy reduction at %s" % shake_setting)
+	settings.camera_shake = original_camera_shake
+	settings.apply()
 	world.queue_free()
 	await process_frame
 	await process_frame
