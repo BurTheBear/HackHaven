@@ -135,8 +135,14 @@ func best_rank() -> String:
 
 
 ## Keep the better rank for this level and challenge, even after a worse run.
+## Never overwrite unreadable records or claim a new best after a failed write.
 func record_rank(rank: String) -> String:
-	var old: String = best_rank()
+	var cfg := ConfigFile.new()
+	var load_error := cfg.load(SAVE_PATH)
+	if load_error != OK and load_error != ERR_FILE_NOT_FOUND:
+		push_error("Game: could not read rank records (%s); keeping the existing file." % error_string(load_error))
+		return ""
+	var old: String = str(cfg.get_value("ranks", _rank_key(), ""))
 	var best: String = old
 	var is_better: bool = false
 	if old == "":
@@ -144,11 +150,12 @@ func record_rank(rank: String) -> String:
 	elif RANK_ORDER.find(rank) > RANK_ORDER.find(old):
 		is_better = true
 	if is_better:
-		best = rank
-		var cfg := ConfigFile.new()
-		cfg.load(SAVE_PATH)
 		cfg.set_value("ranks", _rank_key(), rank)
-		cfg.save(SAVE_PATH)
+		var save_error := cfg.save(SAVE_PATH)
+		if save_error != OK:
+			push_error("Game: could not save rank records (%s)." % error_string(save_error))
+			return old
+		best = rank
 	return best
 
 
