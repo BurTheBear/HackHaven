@@ -48,6 +48,17 @@ func run() -> void:
 	bank._cache.erase("dagger_pickup")
 	bank._cache["pickup_pebbles"] = bank._build("pickup_pebbles")
 	check(bank.stream("dagger_pickup") == bank._cache["pickup_pebbles"], "Dagger pickup also reuses synthesized pickup audio")
+	# Duration-to-frame conversions can land just below an integer.
+	for fixture in [Vector2i(11025, 15), Vector2i(16000, 1001), Vector2i(44100, 15)]:
+		var rate: int = fixture.x
+		var frames: int = fixture.y
+		for stereo in [false, true]:
+			var samples := PackedFloat32Array()
+			samples.resize(frames * (2 if stereo else 1))
+			var wav: AudioStreamWAV = bank._wav(samples, false, rate)
+			wav.stereo = stereo
+			bank._set_loop(wav)
+			check(wav.loop_end == frames, "WAV loop includes final frame at rate %s stereo=%s" % [rate, stereo])
 	bank.free()
 	print("AUDIO_CHECKS: ", checks, " checks, ", failures.size(), " failures")
 	quit(0 if failures.is_empty() else 1)
