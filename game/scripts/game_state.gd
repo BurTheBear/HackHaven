@@ -391,15 +391,18 @@ func _set_state(new_state: State) -> void:
 
 # Checkpoint persistence
 
-## Offer continuation only when the respawn position and facing are usable.
+## Offer continuation only for a supported level and usable respawn transform.
 func has_save() -> bool:
 	var cfg := ConfigFile.new()
 	if cfg.load(RUN_SAVE_PATH) != OK:
 		return false
-	return _has_valid_checkpoint_transform(cfg)
+	return _has_valid_checkpoint(cfg)
 
 
-func _has_valid_checkpoint_transform(cfg: ConfigFile) -> bool:
+func _has_valid_checkpoint(cfg: ConfigFile) -> bool:
+	var saved_level: Variant = cfg.get_value("save", "level_index", 0)
+	if not (saved_level is int and saved_level >= 0 and saved_level < LOGS_PER_LEVEL.size()):
+		return false
 	var saved_position: Variant = cfg.get_value("save", "checkpoint_position", null)
 	if not (saved_position is Vector3 and saved_position.is_finite()):
 		return false
@@ -441,13 +444,13 @@ func save_checkpoint() -> void:
 
 
 ## Call after a reset so omitted fields keep their defaults.
-## Validate the respawn transform before applying any saved fields.
+## Validate the level and respawn transform before applying any saved fields.
 func load_save() -> bool:
 	var cfg := ConfigFile.new()
 	if cfg.load(RUN_SAVE_PATH) != OK:
 		return false
-	if not _has_valid_checkpoint_transform(cfg):
-		push_warning("Game: ignoring save with a missing, invalid or non-finite checkpoint transform.")
+	if not _has_valid_checkpoint(cfg):
+		push_warning("Game: ignoring save with an unsupported level or invalid checkpoint transform.")
 		return false
 	var saved_challenge: Variant = cfg.get_value("save", "challenge", challenge)
 	if saved_challenge is String and CHALLENGE_NAMES.has(saved_challenge):
