@@ -15,6 +15,31 @@ def copy_fixture(_source, destination, **_kwargs):
 
 
 class RunChecksTests(unittest.TestCase):
+    def test_preserves_utf8_configuration_on_legacy_locale(self):
+        description = 'config/description="\u0441"\n'
+        original_open = Path.open
+
+        def copy_utf8_fixture(source, destination, **kwargs):
+            copy_fixture(source, destination, **kwargs)
+            with original_open(destination / 'project.godot', 'a', encoding='utf-8') as config:
+                config.write(description)
+
+        def legacy_open(path, mode='r', buffering=-1, encoding=None, errors=None, newline=None):
+            if 'b' not in mode and encoding is None:
+                encoding = 'cp1252'
+            return original_open(path, mode, buffering, encoding, errors, newline)
+
+        def run_fixture(command, **_kwargs):
+            project = Path(command[command.index('--path') + 1])
+            self.assertIn(description.rstrip().encode('utf-8'),
+                          (project / 'project.godot').read_bytes().splitlines())
+
+        with patch('sys.argv', ['run_checks.py', 'fake-godot']), \
+                patch('shutil.copytree', side_effect=copy_utf8_fixture), \
+                patch.object(Path, 'open', legacy_open), \
+                patch('subprocess.run', side_effect=run_fixture):
+            runpy.run_path(str(RUNNER))
+
     def test_runs_have_distinct_names_and_managed_user_data(self):
         environments = []
         names = []

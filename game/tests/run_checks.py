@@ -1,6 +1,7 @@
 """Run ECHO checks in a temporary copy with per-run Godot user data.
 Usage: python3 game/tests/run_checks.py /path/to/godot
 Windows/Linux data roots are temporary; other platforms use a unique project name.
+Project configuration retains Godot's UTF-8 encoding regardless of system locale.
 Runner unit checks: python3 -m unittest discover -s game/tests -p test_run_checks.py
 """
 from pathlib import Path
@@ -19,8 +20,8 @@ with tempfile.TemporaryDirectory(prefix='echo-checks-') as directory:
     shutil.copytree(game, project, ignore=shutil.ignore_patterns('.godot', '*.tmp', '__pycache__'))
     config = project / 'project.godot'
     name = f'ECHO Verification {Path(directory).name}'
-    config.write_text(config.read_text().replace('config/name="ECHO"', f'config/name="{name}"')
-                      + '\n[editor]\nimport/use_multiple_threads=false\n')
+    config.write_text(config.read_text(encoding='utf-8').replace('config/name="ECHO"', f'config/name="{name}"')
+                      + '\n[editor]\nimport/use_multiple_threads=false\n', encoding='utf-8')
     environment = os.environ.copy()
     environment['APPDATA'] = str(Path(directory) / 'userdata')
     environment['XDG_DATA_HOME'] = environment['APPDATA']
