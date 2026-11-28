@@ -672,6 +672,34 @@ func run() -> void:
 	player.respawn(Vector3(60, 0, 60))
 	player._apply_smoothed_look(0.1)
 	check(is_equal_approx(player.rotation.y, -0.4) and is_equal_approx(player.head.rotation.x, 0.2), "Respawn without a saved yaw retains the current view but discards stale mouse motion")
+	var hiding_spot := Area3D.new()
+	hiding_spot.position = Vector3(61, 1, 60)
+	hiding_spot.collision_layer = 0
+	hiding_spot.collision_mask = 2
+	hiding_spot.set_meta("yaw", 90.0)
+	hiding_spot.add_to_group("hiding_spot")
+	var hiding_shape := CollisionShape3D.new()
+	var hiding_box := BoxShape3D.new()
+	hiding_box.size = Vector3(4, 3, 4)
+	hiding_shape.shape = hiding_box
+	hiding_spot.add_child(hiding_shape)
+	world.add_child(hiding_spot)
+	for _frame in 3:
+		await physics_frame
+	check(player._find_hiding_spot() == hiding_spot, "Hiding fixture overlaps the real player body")
+	player._look_pending = Vector2(-0.2, -0.1)
+	Input.action_press("interact")
+	await physics_frame
+	player._update_hiding(true)
+	Input.action_release("interact")
+	player._apply_smoothed_look(0.1)
+	check(player.is_hidden() and player.global_position.is_equal_approx(Vector3(61, 0, 60)) and is_equal_approx(player.rotation.y, PI / 2.0) and is_zero_approx(player.head.rotation.x), "Entering a hiding spot keeps its scripted facing without pre-entry smoothed-look drift")
+	var before_hiding_look := Vector2(player.rotation.y, player.head.rotation.x)
+	player._look_pending = Vector2(-0.2, -0.1)
+	player._apply_smoothed_look(0.1)
+	check(is_equal_approx(player.rotation.y, before_hiding_look.x + expected_look.x) and is_equal_approx(player.head.rotation.x, before_hiding_look.y + expected_look.y), "New mouse motion still turns the view normally while hiding")
+	player.respawn(Vector3(60, 0, 60))
+	hiding_spot.queue_free()
 	settings.mouse_smoothing = original_smoothing
 	var original_saved_challenge: String = game.challenge
 	for saved_challenge in ["", "no_ping", "one_pebble", "darkness"]:
