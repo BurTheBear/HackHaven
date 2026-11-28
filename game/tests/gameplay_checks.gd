@@ -347,6 +347,22 @@ func run() -> void:
 		check(checkpoint.save(game.RUN_SAVE_PATH) == OK and game.has_save() and game.load_save() and is_equal_approx(game.checkpoint_yaw, float(valid_yaw)), "Finite numeric checkpoint yaw remains loadable")
 	checkpoint.erase_section_key("save", "checkpoint_yaw")
 	check(checkpoint.save(game.RUN_SAVE_PATH) == OK and game.has_save() and game.load_save() and game.checkpoint_yaw == 0.0, "Legacy checkpoints without yaw retain the default facing")
+	for invalid_level in [-1, 2, 1.5, "1", [], {}]:
+		checkpoint.set_value("save", "level_index", invalid_level)
+		checkpoint.set_value("save", "challenge", "darkness")
+		check(checkpoint.save(game.RUN_SAVE_PATH) == OK, "Invalid level checkpoint fixture saves")
+		var invalid_level_available: bool = game.has_save()
+		check(not invalid_level_available, "Unsupported or noninteger checkpoint level is not offered for continuation")
+		# Avoid invalid casts on the unfixed implementation.
+		if not invalid_level_available:
+			check(not game.load_save() and game.level_index == previous_level and game.challenge == previous_yaw_challenge, "Invalid checkpoint level is rejected before mutating run state")
+	checkpoint.set_value("save", "challenge", previous_yaw_challenge)
+	for valid_level in [0, 1]:
+		checkpoint.set_value("save", "level_index", valid_level)
+		check(checkpoint.save(game.RUN_SAVE_PATH) == OK and game.has_save() and game.saved_level_index() == valid_level and game.load_save() and game.level_index == valid_level, "Supported checkpoint level remains available and loads its exact level")
+	checkpoint.erase_section_key("save", "level_index")
+	check(checkpoint.save(game.RUN_SAVE_PATH) == OK and game.has_save() and game.load_save() and game.level_index == 0, "Legacy checkpoints without a level retain level one")
+	game.level_index = previous_level
 	var key_style := preload("res://scripts/ui_style.gd")
 	var original_bindings: Array[InputEvent] = InputMap.action_get_events("ping")
 	var original_keys_loaded: bool = key_style._keys_loaded
