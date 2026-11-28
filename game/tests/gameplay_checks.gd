@@ -421,6 +421,43 @@ func run() -> void:
 		check(is_equal_approx(cutscene._cam.h_offset, expected_horizontal) and is_equal_approx(cutscene._cam.v_offset, expected_vertical), "Cutscene camera respects clamped shake intensity and legacy reduction at %s" % shake_setting)
 	settings.camera_shake = original_camera_shake
 	settings.apply()
+	var original_overlap_state: int = game.state
+	var overlap_prompts: Array[int] = [0]
+	var count_overlap_prompt := func(id: String) -> void:
+		if id == "overlap_regression":
+			overlap_prompts[0] += 1
+	game.prompt_requested.connect(count_overlap_prompt)
+	game.start()
+	var overlap_trigger = load("res://scripts/trigger.gd").new()
+	overlap_trigger.kind = overlap_trigger.Kind.HINT
+	overlap_trigger.prompt_id = "overlap_regression"
+	overlap_trigger.build_visual = false
+	overlap_trigger.collision_layer = 0
+	overlap_trigger.collision_mask = 2
+	var overlap_shape := CollisionShape3D.new()
+	var overlap_sphere := SphereShape3D.new()
+	overlap_sphere.radius = 2.0
+	overlap_shape.shape = overlap_sphere
+	overlap_trigger.add_child(overlap_shape)
+	world.add_child(overlap_trigger)
+	overlap_trigger.global_position = player.global_position + Vector3.UP
+	game.begin_cutscene()
+	for frame in 3:
+		await physics_frame
+	check(overlap_trigger.get_overlapping_bodies().has(player), "Overlap fixture contains the actual player during the cutscene")
+	check(overlap_prompts[0] == 0, "Pending spawn overlap cannot activate a trigger during a cutscene")
+	game.end_cutscene()
+	check(overlap_prompts[0] == 0, "Resumed spawn overlap still waits for physics synchronization")
+	for frame in 3:
+		await physics_frame
+	check(overlap_prompts[0] == 1, "Interrupted spawn-overlap checks retry when gameplay resumes")
+	game.begin_cutscene()
+	game.end_cutscene()
+	for frame in 3:
+		await physics_frame
+	check(overlap_prompts[0] == 1, "Successful spawn-overlap checks do not replay a used hint")
+	game.prompt_requested.disconnect(count_overlap_prompt)
+	game.state = original_overlap_state
 	world.queue_free()
 	await process_frame
 	await process_frame

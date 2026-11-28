@@ -39,6 +39,7 @@ var _picked_since_checkpoint := false
 var _player_inside := false
 var _event_sent := false
 var _overlap_checked := false
+var _overlap_check_pending := false
 var _lit := false
 var _flare := 0.0
 var _time := 0.0
@@ -85,11 +86,17 @@ func _on_state_changed(state: int) -> void:
 
 
 func _check_overlap() -> void:
-	_overlap_checked = true
-	await get_tree().physics_frame
-	await get_tree().physics_frame
+	if _overlap_check_pending:
+		return
+	_overlap_check_pending = true
+	var tree := get_tree()
+	await tree.physics_frame
+	await tree.physics_frame
+	_overlap_check_pending = false
 	if not is_inside_tree() or Game.state != Game.State.PLAYING:
 		return
+	# An interrupted check must remain eligible when gameplay resumes.
+	_overlap_checked = true
 	for body in get_overlapping_bodies():
 		if body.is_in_group("player"):
 			_player_inside = true
