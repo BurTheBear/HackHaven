@@ -4,6 +4,8 @@ signal state_changed(state: int)
 signal pebbles_changed(count: int)
 signal player_caught
 signal checkpoint_reached
+## Reset uncommitted pickups when manual restart restores checkpoint inventory.
+signal checkpoint_restored
 signal game_won
 signal subtitle(text: String)
 # Signals shared by the UI, player, level, audio, and AI.
@@ -271,6 +273,7 @@ func catch_player(from: Vector3 = Vector3.ZERO) -> void:
 func respawned() -> void:
 	pebbles = checkpoint_pebbles
 	pebbles_changed.emit(pebbles)
+	checkpoint_restored.emit()
 	player_health = player_max_health
 	health_changed.emit(player_health, player_max_health)
 	_set_state(State.PLAYING)

@@ -57,7 +57,8 @@ func _ready() -> void:
 	body_entered.connect(_on_body_entered)
 	body_exited.connect(_on_body_exited)
 	Game.checkpoint_reached.connect(_on_checkpoint_reached)
-	Game.player_caught.connect(_on_player_caught)
+	Game.player_caught.connect(_restore_checkpoint_piles)
+	Game.checkpoint_restored.connect(_restore_checkpoint_piles)
 	Game.state_changed.connect(_on_state_changed)
 	if kind == Kind.CHECKPOINT and not is_in_group("checkpoint"):
 		add_to_group("checkpoint")
@@ -243,7 +244,7 @@ func _on_checkpoint_reached() -> void:
 
 
 ## Restore piles picked up since the checkpoint so restoring the saved pebble count doesn't lose them.
-func _on_player_caught() -> void:
+func _restore_checkpoint_piles() -> void:
 	if kind == Kind.PEBBLES and _used and _picked_since_checkpoint:
 		_used = false
 		_picked_since_checkpoint = false
