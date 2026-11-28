@@ -7,8 +7,9 @@ bpy.ops.wm.open_mainfile(filepath=O+'/Listener_Jumpscare.blend')
 s=bpy.context.scene
 prefs=bpy.context.preferences.addons['cycles'].preferences
 configure_cycles(s,prefs,bpy.context)
-if not s.sequence_editor:
- s.sequence_editor_create().strips.new_sound('CC0 jumpscare mix',O+'/Jumpscare_Audio.wav',channel=1,frame_start=1)
+editor=s.sequence_editor or s.sequence_editor_create()
+if not any(strip.type=='SOUND' for strip in editor.strips):
+ editor.strips.new_sound('CC0 jumpscare mix',O+'/Jumpscare_Audio.wav',channel=1,frame_start=1)
 bpy.ops.file.pack_all()
 s.frame_set(38);s.render.filepath=O+'/frames/'
 bpy.ops.wm.save_as_mainfile(filepath=O+'/Listener_Jumpscare.blend')
