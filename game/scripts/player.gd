@@ -789,6 +789,7 @@ func _update_hiding(can_act: bool) -> void:
 	velocity = Vector3.ZERO
 	rotation.y = deg_to_rad(float(spot.get_meta("yaw", 0.0)))
 	head.rotation.x = 0.0
+	_look_pending = Vector2.ZERO
 	is_hiding = true
 	hide_exposed = false
 	_hide_hinted = true
