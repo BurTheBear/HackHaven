@@ -341,6 +341,8 @@ func _load_file(sound: String) -> AudioStream:
 		if ResourceLoader.exists(path):
 			var res := load(path) as AudioStream
 			if res != null:
+				# Match library loading: loop flags belong to our wrapper, not the imported asset.
+				res = res.duplicate() as AudioStream
 				if sound in LOOPS:
 					_set_loop(res)
 				return res
