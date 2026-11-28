@@ -283,6 +283,25 @@ func run() -> void:
 	for valid_position in [Vector3.ZERO, previous_position]:
 		checkpoint.set_value("save", "checkpoint_position", valid_position)
 		check(checkpoint.save(game.RUN_SAVE_PATH) == OK and game.has_save() and game.load_save() and game.checkpoint_position == valid_position, "Finite checkpoint positions remain available and loadable")
+	var previous_yaw: float = game.checkpoint_yaw
+	var previous_yaw_challenge: String = game.challenge
+	checkpoint.set_value("save", "level_index", 1)
+	checkpoint.set_value("save", "challenge", "darkness")
+	for invalid_yaw in [NAN, INF, -INF, "not a yaw", Vector3.ZERO]:
+		checkpoint.set_value("save", "checkpoint_yaw", invalid_yaw)
+		check(checkpoint.save(game.RUN_SAVE_PATH) == OK, "Invalid yaw fixture saves")
+		var invalid_yaw_available: bool = game.has_save()
+		check(not invalid_yaw_available, "Non-finite or nonnumeric checkpoint yaw is not offered for continuation")
+		# Do not attempt invalid casts on the unfixed implementation.
+		if not invalid_yaw_available:
+			check(not game.load_save() and game.checkpoint_yaw == previous_yaw and game.level_index == previous_level and game.challenge == previous_yaw_challenge, "Invalid checkpoint yaw is rejected before mutating run state")
+	checkpoint.set_value("save", "level_index", previous_level)
+	checkpoint.set_value("save", "challenge", previous_yaw_challenge)
+	for valid_yaw in [0, 1.25, -2.4]:
+		checkpoint.set_value("save", "checkpoint_yaw", valid_yaw)
+		check(checkpoint.save(game.RUN_SAVE_PATH) == OK and game.has_save() and game.load_save() and is_equal_approx(game.checkpoint_yaw, float(valid_yaw)), "Finite numeric checkpoint yaw remains loadable")
+	checkpoint.erase_section_key("save", "checkpoint_yaw")
+	check(checkpoint.save(game.RUN_SAVE_PATH) == OK and game.has_save() and game.load_save() and game.checkpoint_yaw == 0.0, "Legacy checkpoints without yaw retain the default facing")
 	var key_style := preload("res://scripts/ui_style.gd")
 	var original_bindings: Array[InputEvent] = InputMap.action_get_events("ping")
 	var original_keys_loaded: bool = key_style._keys_loaded

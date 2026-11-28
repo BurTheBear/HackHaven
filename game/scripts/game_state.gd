@@ -383,17 +383,20 @@ func _set_state(new_state: State) -> void:
 
 # Checkpoint persistence
 
-## Offer continuation only when the required respawn coordinate is usable.
+## Offer continuation only when the respawn position and facing are usable.
 func has_save() -> bool:
 	var cfg := ConfigFile.new()
 	if cfg.load(RUN_SAVE_PATH) != OK:
 		return false
-	return _has_valid_checkpoint_position(cfg)
+	return _has_valid_checkpoint_transform(cfg)
 
 
-func _has_valid_checkpoint_position(cfg: ConfigFile) -> bool:
+func _has_valid_checkpoint_transform(cfg: ConfigFile) -> bool:
 	var saved_position: Variant = cfg.get_value("save", "checkpoint_position", null)
-	return saved_position is Vector3 and saved_position.is_finite()
+	if not (saved_position is Vector3 and saved_position.is_finite()):
+		return false
+	var saved_yaw: Variant = cfg.get_value("save", "checkpoint_yaw", 0.0)
+	return (saved_yaw is float or saved_yaw is int) and is_finite(float(saved_yaw))
 
 
 func saved_level_index() -> int:
@@ -428,13 +431,13 @@ func save_checkpoint() -> void:
 
 
 ## Call after a reset so omitted fields keep their defaults.
-## Validate the required respawn coordinate before applying any saved fields.
+## Validate the respawn transform before applying any saved fields.
 func load_save() -> bool:
 	var cfg := ConfigFile.new()
 	if cfg.load(RUN_SAVE_PATH) != OK:
 		return false
-	if not _has_valid_checkpoint_position(cfg):
-		push_warning("Game: ignoring save with a missing, invalid or non-finite checkpoint position.")
+	if not _has_valid_checkpoint_transform(cfg):
+		push_warning("Game: ignoring save with a missing, invalid or non-finite checkpoint transform.")
 		return false
 	var saved_challenge: Variant = cfg.get_value("save", "challenge", challenge)
 	if saved_challenge is String and CHALLENGE_NAMES.has(saved_challenge):
