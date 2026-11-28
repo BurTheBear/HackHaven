@@ -34,6 +34,7 @@ func _on_state(s: int) -> void:
 	if s == Game.State.TITLE:
 		_arcs.clear()
 		_caps.clear()
+		queue_redraw()
 
 
 func _on_alert(pos: Vector3) -> void:
@@ -78,6 +79,8 @@ func _rel_angle(pos: Vector3) -> float:
 
 
 func _process(delta: float) -> void:
+	if _arcs.is_empty() and _caps.is_empty():
+		return
 	for a in _arcs:
 		a["age"] = float(a["age"]) + delta
 	for c in _caps:
