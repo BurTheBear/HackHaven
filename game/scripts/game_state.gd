@@ -71,7 +71,7 @@ var pending_continue := false
 var upgrades: Array[int] = []
 ## Keep the text by log index so it can be reread from pause.
 var log_texts := {}
-## Challenge choice survives a run reset. Empty means no challenge.
+## Challenge choice survives a run reset and checkpoint continuation. Empty means no challenge.
 var challenge := ""
 var journal_found: Array[int] = []
 var journal_texts := {}
@@ -403,6 +403,7 @@ func saved_level_index() -> int:
 func save_checkpoint() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("save", "level_index", level_index)
+	cfg.set_value("save", "challenge", challenge)
 	cfg.set_value("save", "checkpoint_position", checkpoint_position)
 	cfg.set_value("save", "checkpoint_yaw", checkpoint_yaw)
 	cfg.set_value("save", "pebbles", checkpoint_pebbles)
@@ -432,6 +433,11 @@ func load_save() -> bool:
 	if not _has_valid_checkpoint_position(cfg):
 		push_warning("Game: ignoring save with a missing, invalid or non-finite checkpoint position.")
 		return false
+	var saved_challenge: Variant = cfg.get_value("save", "challenge", challenge)
+	if saved_challenge is String and CHALLENGE_NAMES.has(saved_challenge):
+		challenge = saved_challenge
+	else:
+		push_warning("Game: ignoring invalid checkpoint challenge.")
 	level_index = int(cfg.get_value("save", "level_index", 0))
 	checkpoint_position = cfg.get_value("save", "checkpoint_position", Vector3.ZERO)
 	checkpoint_yaw = float(cfg.get_value("save", "checkpoint_yaw", 0.0))

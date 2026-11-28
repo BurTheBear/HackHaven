@@ -593,6 +593,42 @@ func run() -> void:
 	player._apply_smoothed_look(0.1)
 	check(is_equal_approx(player.rotation.y, -0.4) and is_equal_approx(player.head.rotation.x, 0.2), "Respawn without a saved yaw retains the current view but discards stale mouse motion")
 	settings.mouse_smoothing = original_smoothing
+	var original_saved_challenge: String = game.challenge
+	for saved_challenge in ["", "no_ping", "one_pebble", "darkness"]:
+		game.challenge = saved_challenge
+		game.save_checkpoint()
+		game.challenge = "darkness" if saved_challenge == "" else ""
+		check(game.load_save() and game.challenge == saved_challenge and game._rank_key() == "L%d_%s" % [game.level_index, "none" if saved_challenge == "" else saved_challenge], "Checkpoint restores challenge '%s' and its rank category across sessions" % saved_challenge)
+		if saved_challenge == "no_ping":
+			var before_saved_ping: int = game.get_stat("pings")
+			player.ping_cooldown = 0.0
+			player.try_ping()
+			check(game.get_stat("pings") == before_saved_ping, "Continued no-ping challenge still blocks loud pings")
+		elif saved_challenge == "one_pebble":
+			var before_saved_max: int = game.max_pebbles
+			var before_saved_pebbles: int = game.pebbles
+			game.max_pebbles = 5
+			game.pebbles = 3
+			player._enforce_one_pebble()
+			check(game.max_pebbles == 1 and game.pebbles == 1, "Continued one-pebble challenge still enforces its inventory limit")
+			game.max_pebbles = before_saved_max
+			game.pebbles = before_saved_pebbles
+		elif saved_challenge == "darkness":
+			echo_system._step_glow = 0.0
+			echo_system.step()
+			check(echo_system._step_glow == 0.0, "Continued darkness challenge still disables step glow")
+	var challenge_fixture := ConfigFile.new()
+	check(challenge_fixture.load(game.RUN_SAVE_PATH) == OK, "Challenge checkpoint fixture remains readable")
+	challenge_fixture.erase_section_key("save", "challenge")
+	check(challenge_fixture.save(game.RUN_SAVE_PATH) == OK, "Legacy challenge checkpoint fixture saves")
+	game.challenge = "no_ping"
+	check(game.load_save() and game.challenge == "no_ping", "Legacy checkpoints without a challenge retain the current choice")
+	for invalid_challenge in ["unknown_challenge", 7]:
+		challenge_fixture.set_value("save", "challenge", invalid_challenge)
+		check(challenge_fixture.save(game.RUN_SAVE_PATH) == OK, "Invalid challenge checkpoint fixture saves")
+		check(game.load_save() and game.challenge == "no_ping", "Invalid checkpoint challenges cannot replace the current choice")
+	game.challenge = original_saved_challenge
+	game.clear_save()
 	world.queue_free()
 	await process_frame
 	await process_frame
