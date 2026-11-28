@@ -374,7 +374,7 @@ func _physics_process(delta: float) -> void:
 func _do_patrol(delta: float, pace: float) -> void:
 	if asleep:
 		return
-	var has_route := patrol_points.size() > 0
+	var has_route := not patrol_points.is_empty()
 	if has_route:
 		var index := _wp % patrol_points.size()
 		_move_dest = _home + patrol_points[index]
