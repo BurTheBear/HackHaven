@@ -43,11 +43,14 @@ class RunChecksTests(unittest.TestCase):
     def test_runs_have_distinct_names_and_managed_user_data(self):
         environments = []
         names = []
+        scripts = []
         original_environment = os.environ.copy()
 
         def run_fixture(command, **kwargs):
             environment = kwargs['env']
             environments.append(environment)
+            if '--script' in command:
+                scripts.append(command[command.index('--script') + 1])
             project = Path(command[command.index('--path') + 1])
             config = (project / 'project.godot').read_text()
             names.append(config.split('config/name="')[1].split('"')[0])
@@ -64,7 +67,14 @@ class RunChecksTests(unittest.TestCase):
             runpy.run_path(str(RUNNER))
             runpy.run_path(str(RUNNER))
 
-        self.assertEqual(len(environments), 10)
+        self.assertEqual(len(environments), 12)
+        self.assertEqual(scripts, [
+            'res://tests/gameplay_checks.gd',
+            'res://tests/scene_smoke.gd',
+            'res://tests/jumpscare_checks.gd',
+            'res://tests/dialogue_checks.gd',
+            'res://tests/audio_checks.gd',
+        ] * 2)
         self.assertEqual(len(set(names)), 2)
         for environment in environments:
             self.assertFalse(Path(environment['APPDATA']).exists())
@@ -88,6 +98,25 @@ class RunChecksTests(unittest.TestCase):
                 runpy.run_path(str(RUNNER))
 
         self.assertEqual(len(user_directories), 2)
+        self.assertTrue(all(not directory.exists() for directory in user_directories))
+
+    def test_audio_failure_propagates_and_cleans_user_data(self):
+        user_directories = []
+
+        def fail_audio(command, **kwargs):
+            userdata = Path(kwargs['env']['APPDATA'])
+            userdata.mkdir(exist_ok=True)
+            user_directories.append(userdata)
+            if command[-1] == 'res://tests/audio_checks.gd':
+                raise subprocess.CalledProcessError(1, command)
+
+        with patch('sys.argv', ['run_checks.py', 'fake-godot']), \
+                patch('shutil.copytree', side_effect=copy_fixture), \
+                patch('subprocess.run', side_effect=fail_audio):
+            with self.assertRaises(subprocess.CalledProcessError):
+                runpy.run_path(str(RUNNER))
+
+        self.assertEqual(len(user_directories), 6)
         self.assertTrue(all(not directory.exists() for directory in user_directories))
 
 
