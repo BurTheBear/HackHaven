@@ -86,7 +86,7 @@ func clear() -> void:
 
 
 func set_player_position(p: Vector3) -> void:
-	RenderingServer.global_shader_parameter_set("player_pos", p)
+	RenderingServer.global_shader_parameter_set(&"player_pos", p)
 
 
 ## Dust motes and the HUD share the timing of the latest player ping.
