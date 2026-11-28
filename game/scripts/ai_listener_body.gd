@@ -80,7 +80,7 @@ func _set_flash(v: float) -> void:
 ## The longer afterglow lets the Listener's outline outlast the cave walls.
 static func make_material() -> ShaderMaterial:
 	var mat := ShaderMaterial.new()
-	mat.shader = load("res://shaders/reveal.gdshader") as Shader
+	mat.shader = preload("res://shaders/reveal.gdshader")
 	mat.set_shader_parameter("echo_color", RED)
 	mat.set_shader_parameter("grid_scale", 3.0)
 	mat.set_shader_parameter("near_glow", 0.0)
