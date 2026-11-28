@@ -1,5 +1,7 @@
-import bpy,os
+import bpy,os,sys
 O=os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0,O)
+from echo_world import configure_echo_world
 bpy.ops.wm.open_mainfile(filepath=O+"/Listener.blend")
 s=bpy.context.scene
 ob=next(o for o in s.objects if o.type=="MESH" and "HOLLOW" in o.name)
@@ -12,6 +14,6 @@ for i in range(len(ob.data.materials)):ob.data.materials[i]=echo
 for o in s.objects:
  if o.type=='LIGHT':o.hide_render=True
  if o.type=='MESH' and o!=ob:o.hide_render=True
-s.world.use_nodes=True;s.world.node_tree.nodes.get("Background").inputs[0].default_value=(0,0,0,1);s.world.node_tree.nodes.get("Background").inputs[1].default_value=0;s.render.filepath=O+'/Listener_Echo.png';s.render.resolution_x=1000;s.render.resolution_y=1200;s.cycles.samples=16
+configure_echo_world(s.world);s.render.filepath=O+'/Listener_Echo.png';s.render.resolution_x=1000;s.render.resolution_y=1200;s.cycles.samples=16
 bpy.ops.render.render(write_still=True)
 print('FINALIZE_COMPLETE')
