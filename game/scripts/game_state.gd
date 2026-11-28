@@ -266,7 +266,8 @@ func reach_checkpoint(pos: Vector3, yaw: float = NAN) -> void:
 		checkpoint_yaw = yaw
 	checkpoint_pebbles = pebbles
 	checkpoint_reached.emit()
-	save_checkpoint()
+	if not save_checkpoint():
+		show_subtitle("Checkpoint reached. Progress could not be saved.")
 
 
 func catch_player(from: Vector3 = Vector3.ZERO) -> void:
@@ -417,7 +418,8 @@ func saved_level_index() -> int:
 	return int(cfg.get_value("save", "level_index", 0))
 
 
-func save_checkpoint() -> void:
+## Report disk failure without discarding the checkpoint used for in-session respawns.
+func save_checkpoint() -> bool:
 	var cfg := ConfigFile.new()
 	cfg.set_value("save", "level_index", level_index)
 	cfg.set_value("save", "challenge", challenge)
@@ -440,7 +442,11 @@ func save_checkpoint() -> void:
 	cfg.set_value("save", "run_time", run_time)
 	cfg.set_value("save", "current_zone", current_zone)
 	cfg.set_value("save", "has_dagger", has_dagger)
-	cfg.save(RUN_SAVE_PATH)
+	var save_error := cfg.save(RUN_SAVE_PATH)
+	if save_error != OK:
+		push_error("Game: could not save checkpoint (%s)." % error_string(save_error))
+		return false
+	return true
 
 
 ## Call after a reset so omitted fields keep their defaults.
