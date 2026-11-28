@@ -854,8 +854,10 @@ func thump(strength: float) -> void:
 # ---------------------------------------------------------------- Respawn / caught
 
 ## Restore the saved yaw and level the head. NAN leaves the current view alone.
+## Discard smoothed mouse input from the previous position.
 func respawn(pos: Vector3, yaw: float = NAN) -> void:
 	global_position = pos
+	_look_pending = Vector2.ZERO
 	velocity = Vector3.ZERO
 	ping_cooldown = 0.0
 	attack_cooldown = 0.0

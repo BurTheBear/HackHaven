@@ -546,6 +546,26 @@ func run() -> void:
 	check(is_equal_approx(living_listener._flash, 0.6), "Living Listener flashes decay once per frame, not once per callback")
 	settings.damage_enabled = original_flash_damage
 	settings.apply()
+	var original_smoothing: float = settings.mouse_smoothing
+	settings.mouse_smoothing = 1.0
+	# Headless runs cannot capture the mouse; seed the accumulated rotation from an 80/40px motion.
+	player.rotation.y = 0.0
+	player.head.rotation.x = 0.0
+	player._look_pending = Vector2(-0.2, -0.1)
+	player._apply_smoothed_look(0.1)
+	var expected_look: Vector2 = Vector2(-0.2, -0.1) * (1.0 - exp(-0.8))
+	check(is_equal_approx(player.rotation.y, expected_look.x) and is_equal_approx(player.head.rotation.x, expected_look.y), "Ordinary smoothed input still rotates the view at the configured rate")
+	player._look_pending = Vector2(-0.2, -0.1)
+	player.respawn(Vector3(60, 0, 60), 0.75)
+	player._apply_smoothed_look(0.1)
+	check(is_equal_approx(player.rotation.y, 0.75) and is_zero_approx(player.head.rotation.x), "Respawn yaw and level view do not drift from pre-respawn smoothed input")
+	player._look_pending = Vector2(-0.2, -0.1)
+	player.rotation.y = -0.4
+	player.head.rotation.x = 0.2
+	player.respawn(Vector3(60, 0, 60))
+	player._apply_smoothed_look(0.1)
+	check(is_equal_approx(player.rotation.y, -0.4) and is_equal_approx(player.head.rotation.x, 0.2), "Respawn without a saved yaw retains the current view but discards stale mouse motion")
+	settings.mouse_smoothing = original_smoothing
 	world.queue_free()
 	await process_frame
 	await process_frame
