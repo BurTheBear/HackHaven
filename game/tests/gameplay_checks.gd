@@ -173,6 +173,27 @@ func run() -> void:
 	game.respawned()
 	check(game.pebbles == 2 and game.state == game.State.PLAYING, "Respawn restores checkpoint inventory")
 	check(not InputMap.has_action("chalk") or baseline, "Chalk/F action removed")
+	var map: Control = load("res://scripts/ui_map.gd").new()
+	world.add_child(map)
+	map.set_process(false)
+	map.player = player
+	var original_position: Vector3 = player.position
+	for i in map.MAX_POINTS * 2 + 3:
+		player.position = Vector3(60 + i, 0, 60)
+		map._record_point()
+	check(map._points.size() == map.MAX_POINTS, "Map trace remains bounded after repeated wrap")
+	var oldest := Vector2(60 + map.MAX_POINTS + 3, 60)
+	var newest := Vector2(60 + map.MAX_POINTS * 2 + 2, 60)
+	check(map._point_at(0) == oldest, "Map evicts the oldest trace point")
+	check(map._point_at(map.MAX_POINTS - 1) == newest, "Map retains chronological newest point")
+	player.position.x += 0.1
+	map._record_point()
+	check(map._point_at(0) == oldest and map._point_at(map.MAX_POINTS - 1) == newest, "Map compares movement against newest point after wrap")
+	map._on_state(game.State.TITLE)
+	map._record_point()
+	check(map._points.size() == 1 and map._point_at(0) == Vector2(player.position.x, player.position.z), "New run clears wrapped map history")
+	player.position = original_position
+	map.queue_free()
 	world.queue_free()
 	await process_frame
 	await process_frame

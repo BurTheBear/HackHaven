@@ -19,6 +19,7 @@ var player: Node3D
 var is_open := false
 
 var _points: Array[Vector2] = []
+var _point_start := 0
 var _pings: Array[Dictionary] = []  ## Each mark stores a map position, radius, and KIND_* value.
 var _timer := 0.0
 var _was_paused := false
@@ -49,6 +50,7 @@ func setup(p: Node3D) -> void:
 func _on_state(s: int) -> void:
 	if s == Game.State.TITLE:
 		_points.clear()
+		_point_start = 0
 		_pings.clear()
 		_timer = 0.0
 		if is_open:
@@ -98,12 +100,19 @@ func _process(delta: float) -> void:
 func _record_point() -> void:
 	var here := _player_flat()
 	if not _points.is_empty():
-		var last: Vector2 = _points[_points.size() - 1]
+		var last := _point_at(_points.size() - 1)
 		if last.distance_to(here) < MIN_MOVE:
 			return
-	_points.append(here)
-	if _points.size() > MAX_POINTS:
-		_points.pop_front()
+	if _points.size() < MAX_POINTS:
+		_points.append(here)
+	else:
+		_points[_point_start] = here
+		_point_start = (_point_start + 1) % MAX_POINTS
+
+
+## Read oldest to newest even after the bounded trace buffer wraps.
+func _point_at(index: int) -> Vector2:
+	return _points[(_point_start + index) % _points.size()]
 
 
 ## Consume gameplay input while reading the map, but let map and pause close it.
@@ -216,7 +225,11 @@ func _draw_path(centre: Vector2, player_pos: Vector2, scale_px: float) -> void:
 	if _points.size() <= 1:
 		return
 	var line := PackedVector2Array()
-	for v in _points:
+	for i in range(_point_start, _points.size()):
+		var v := _points[i]
+		line.append(centre + (v - player_pos) * scale_px)
+	for i in _point_start:
+		var v := _points[i]
 		line.append(centre + (v - player_pos) * scale_px)
 	line.append(centre)
 	draw_polyline(line, Color(Style.CYAN, 0.75), 1.5, true)
