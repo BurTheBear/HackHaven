@@ -641,6 +641,41 @@ func run() -> void:
 	check(vocal_listener._mouth.playing and vocal_listener._mouth.stream == sound_bank.call("stream", "exhale"), "Living Listeners still exhale after giving up their search")
 	vocal_listener.die()
 	check(not vocal_listener._mouth.playing, "Listener death stops the mouth sound along with other living audio")
+	var original_pile_pebbles: int = game.pebbles
+	var original_pile_max: int = game.max_pebbles
+	var original_pile_checkpoint: int = game.checkpoint_pebbles
+	var original_pile_catches: int = game.times_caught
+	var original_pile_state: int = game.state
+	game.max_pebbles = 5
+	game.checkpoint_pebbles = 1
+	game.pebbles = 1
+	game.start()
+	var restart_pile = load("res://scripts/trigger.gd").new()
+	restart_pile.kind = restart_pile.Kind.PEBBLES
+	restart_pile.build_visual = false
+	world.add_child(restart_pile)
+	restart_pile._activate()
+	check(game.pebbles == 3 and restart_pile._used and not restart_pile.visible, "Pebble pile pickup adds inventory and hides the consumed pile")
+	game.respawned()
+	check(game.pebbles == 1 and not restart_pile._used and restart_pile.visible and restart_pile._can_use_now(), "Manual checkpoint restart restores uncommitted piles with the checkpoint inventory")
+	var catch_pile = load("res://scripts/trigger.gd").new()
+	catch_pile.kind = catch_pile.Kind.PEBBLES
+	catch_pile.build_visual = false
+	world.add_child(catch_pile)
+	catch_pile._activate()
+	game.catch_player()
+	check(not catch_pile._used and catch_pile.visible, "Listener catches still restore uncommitted pebble piles immediately")
+	game.respawned()
+	catch_pile._activate()
+	game.checkpoint_pebbles = game.pebbles
+	game.checkpoint_reached.emit()
+	game.respawned()
+	check(catch_pile._used and not catch_pile.visible and game.pebbles == 3, "Checkpoint-committed piles stay consumed when their collected inventory is restored")
+	game.pebbles = original_pile_pebbles
+	game.max_pebbles = original_pile_max
+	game.checkpoint_pebbles = original_pile_checkpoint
+	game.times_caught = original_pile_catches
+	game.state = original_pile_state
 	world.queue_free()
 	await process_frame
 	await process_frame
