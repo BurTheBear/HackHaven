@@ -235,6 +235,11 @@ func _sync_checkpoint_state() -> void:
 	elif kind == Kind.PEBBLES:
 		_used = Game.collected_piles.has(_pickup_id())
 		_picked_since_checkpoint = false
+	elif kind == Kind.JOURNAL:
+		_used = Game.journal_found.has(journal_index)
+	elif kind == Kind.VOICE_LOG:
+		_used = Game.logs_found.has(log_index)
+		return
 	else:
 		return
 	visible = not _used

@@ -66,6 +66,21 @@ func _make_checkpoint_fixture(world: Node3D) -> Node3D:
 		fixture.add_child(checkpoint)
 	return fixture
 
+func _make_discovery_fixture(world: Node3D) -> Node3D:
+	var fixture := Node3D.new()
+	fixture.name = "DiscoveryPersistence"
+	world.add_child(fixture)
+	var names := ["ReadJournal", "UnreadJournal", "ReadLog", "UnreadLog"]
+	for index in names.size():
+		var discovery = load("res://scripts/trigger.gd").new()
+		discovery.name = names[index]
+		discovery.kind = discovery.Kind.JOURNAL if index < 2 else discovery.Kind.VOICE_LOG
+		discovery.journal_index = 4 + index
+		discovery.log_index = 4 + index
+		discovery.build_visual = index >= 2
+		fixture.add_child(discovery)
+	return fixture
+
 func run() -> void:
 	game = root.get_node("Game")
 	settings = root.get_node("Settings")
@@ -997,6 +1012,40 @@ func run() -> void:
 	game.reach_checkpoint(Vector3(8, 0.1, -10), 0.5)
 	check(checkpoint_messages.is_empty() and game.has_save(), "Successful checkpoint writes do not show a failure notification")
 	game.subtitle.disconnect(capture_checkpoint_message)
+	game.clear_save()
+	game.reset(Vector3.ZERO)
+	game.start()
+	var discovery_fixture := _make_discovery_fixture(world)
+	discovery_fixture.get_node("ReadJournal")._activate()
+	discovery_fixture.get_node("ReadLog")._play_log()
+	game.reach_checkpoint(Vector3.ZERO, 0.0)
+	check(game.journal_found == [4] and game.logs_found == [6] and game.has_save(), "Journal and voice-log discoveries commit to a checkpoint")
+	discovery_fixture.queue_free()
+	await process_frame
+	game.reset(Vector3.ZERO)
+	discovery_fixture = _make_discovery_fixture(world)
+	check(game.load_save(), "Discovery checkpoint continues into fresh journal and log nodes")
+	game.start()
+	var read_journal = discovery_fixture.get_node("ReadJournal")
+	var unread_journal = discovery_fixture.get_node("UnreadJournal")
+	var read_log = discovery_fixture.get_node("ReadLog")
+	var unread_log = discovery_fixture.get_node("UnreadLog")
+	check(not read_journal.visible and not read_journal._can_use_now() and unread_journal.visible and unread_journal._can_use_now(), "Continuation consumes only the journal pages already saved as discovered")
+	read_log._time = 0.0
+	unread_log._time = 0.0
+	read_log._animate(0.0)
+	unread_log._animate(0.0)
+	check(read_log.visible and unread_log.visible and read_log._material.albedo_color.r < unread_log._material.albedo_color.r, "Continued read logs retain their dim read indicator while unread logs remain highlighted")
+	read_log._play_log()
+	check(game.logs_found == [6] and game.get_stat("logs") == 1 and read_log._replay_wait > 0.0, "Read voice logs remain replayable without duplicating their saved discovery")
+	unread_journal._activate()
+	unread_log._play_log()
+	check(game.journal_found == [4, 5] and game.logs_found == [6, 7] and game.get_stat("journals") == 2 and game.get_stat("logs") == 2, "New journal pages and logs still count as separate discoveries after continuation")
+	var legacy_discoveries := ConfigFile.new()
+	check(legacy_discoveries.load(game.RUN_SAVE_PATH) == OK, "Legacy discovery checkpoint fixture loads")
+	for key in ["journal_found", "logs_found"]:
+		legacy_discoveries.erase_section_key("save", key)
+	check(legacy_discoveries.save(game.RUN_SAVE_PATH) == OK and game.load_save() and read_journal.visible and read_journal._can_use_now() and not read_log._used and read_log.visible, "Legacy checkpoints without discovery lists preserve journal availability and unread log indicators")
 	game.clear_save()
 	world.queue_free()
 	await process_frame
