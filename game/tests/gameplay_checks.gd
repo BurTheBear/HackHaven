@@ -227,6 +227,20 @@ func run() -> void:
 	await process_frame
 	check(indicators._arcs.is_empty() and redraws[0] > cleared_redraws, "Title reset explicitly clears indicator drawing")
 	indicators.queue_free()
+	var records := ConfigFile.new()
+	records.set_value("ranks", "L0_none", "GHOST")
+	records.set_value("ranks", "L1_no_ping", "SILENT")
+	records.set_value("run", "best_time", 60.0)
+	check(records.save(game.SAVE_PATH) == OK, "Rank record fixture saves")
+	game.best_time = 60.0
+	game.run_time = 42.0
+	game.start()
+	game.win()
+	records = ConfigFile.new()
+	check(records.load(game.SAVE_PATH) == OK, "Winning records remain readable")
+	check(records.get_value("ranks", "L0_none", "") == "GHOST", "New best time preserves existing level rank")
+	check(records.get_value("ranks", "L1_no_ping", "") == "SILENT", "New best time preserves other level challenge rank")
+	check(records.get_value("run", "best_time", -1.0) == 42.0 and game.state == game.State.WON, "New best time is saved and win completes")
 	world.queue_free()
 	await process_frame
 	await process_frame
