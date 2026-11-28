@@ -6,6 +6,7 @@ signal finished(cutscene_name: String)
 const BAR_HEIGHT := 96.0
 const SKIP_HOLD := 1.0
 const EYE_HEIGHT := 1.6
+const Style = preload("res://scripts/ui_style.gd")
 
 var playing := false
 
@@ -29,7 +30,7 @@ var _ring: Control
 var _cam: Camera3D
 var _cam_active := false
 var _skip := false
-var _held := false
+var _held_inputs := {}
 var _hold_time := 0.0
 var _tweens: Array[Tween] = []
 var _prev_state := 0
@@ -129,35 +130,38 @@ func _draw_ring() -> void:
 
 
 
+## Releasing one input must not cancel a skip hold sustained by another.
 func _input(event: InputEvent) -> void:
 	if not playing:
 		return
 	var pressed := false
-	var released := false
+	var input_id := ""
 	if event is InputEventKey:
 		var key := event as InputEventKey
 		if key.echo:
 			return
 		pressed = key.pressed
-		released = not key.pressed
+		input_id = "key:%d:%d" % [key.device, Style._key_code(key)]
 	elif event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		pressed = mb.pressed
-		released = not mb.pressed
+		input_id = "mouse:%d:%d" % [mb.device, mb.button_index]
 	elif event is InputEventJoypadButton:
 		var jb := event as InputEventJoypadButton
 		pressed = jb.pressed
-		released = not jb.pressed
+		input_id = "pad:%d:%d" % [jb.device, jb.button_index]
+	else:
+		return
 	if pressed:
-		_held = true
-	elif released:
-		_held = false
+		_held_inputs[input_id] = true
+	else:
+		_held_inputs.erase(input_id)
 
 
 func _process(delta: float) -> void:
 	if not playing:
 		return
-	if _held and not _skip:
+	if not _held_inputs.is_empty() and not _skip:
 		_hold_time += delta
 		if _hold_time >= SKIP_HOLD:
 			_do_skip()
@@ -290,7 +294,7 @@ func _marker(marker_name: String) -> Node3D:
 func _begin() -> void:
 	playing = true
 	_skip = false
-	_held = false
+	_held_inputs.clear()
 	_hold_time = 0.0
 	_tweens.clear()
 	overlay_alpha = 0.0
@@ -352,7 +356,7 @@ func _end(cutscene_name: String, restore_control: bool) -> void:
 		_subtitle.visible = false
 		set_process_input(false)
 	playing = false
-	_held = false
+	_held_inputs.clear()
 	_hold_time = 0.0
 	_skip = false
 	finished.emit(cutscene_name)

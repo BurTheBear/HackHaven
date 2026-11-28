@@ -351,6 +351,60 @@ func run() -> void:
 	check(not trail_pebble._trail.emitting, "Changing particle settings does not restart a fading pebble trail")
 	settings.particles = original_particles
 	settings.apply()
+	var original_cutscene_state: int = game.state
+	var cutscene = load("res://scripts/ui_cutscene.gd").new()
+	world.add_child(cutscene)
+	cutscene.setup(player, null)
+	cutscene._begin()
+	cutscene.set_process(false)
+	cutscene.set_process_input(false)
+	var held_key := InputEventKey.new()
+	held_key.physical_keycode = KEY_SPACE
+	held_key.pressed = true
+	cutscene._input(held_key)
+	cutscene._process(0.6)
+	var other_key := InputEventKey.new()
+	other_key.physical_keycode = KEY_ENTER
+	other_key.pressed = true
+	cutscene._input(other_key)
+	other_key.pressed = false
+	cutscene._input(other_key)
+	cutscene._process(0.39)
+	check(not cutscene._skip and is_equal_approx(cutscene._hold_time, 0.99), "Releasing another key preserves skip progress without skipping early")
+	cutscene._process(0.02)
+	check(cutscene._skip, "A continuously held key skips after the hold threshold")
+	cutscene._begin()
+	var pad_button := InputEventJoypadButton.new()
+	pad_button.button_index = JOY_BUTTON_A
+	pad_button.pressed = true
+	pad_button.device = 0
+	cutscene._input(pad_button)
+	pad_button.device = 1
+	cutscene._input(pad_button)
+	pad_button.device = 0
+	pad_button.pressed = false
+	cutscene._input(pad_button)
+	cutscene._process(1.01)
+	check(cutscene._skip, "Releasing one controller cannot cancel another controller's held button")
+	cutscene._begin()
+	cutscene._process(1.01)
+	check(not cutscene._skip, "New cutscenes clear previously held skip inputs")
+	var mouse_button := InputEventMouseButton.new()
+	mouse_button.button_index = MOUSE_BUTTON_LEFT
+	mouse_button.pressed = true
+	cutscene._input(mouse_button)
+	cutscene._process(0.6)
+	mouse_button.pressed = false
+	cutscene._input(mouse_button)
+	cutscene._process(0.1)
+	check(not cutscene._skip and is_equal_approx(cutscene._hold_time, 0.4), "Releasing the last held mouse button retains skip-progress decay")
+	held_key.echo = true
+	cutscene._input(held_key)
+	cutscene._process(0.3)
+	check(not cutscene._skip and is_zero_approx(cutscene._hold_time), "Keyboard echoes do not start a skip hold")
+	cutscene._do_skip()
+	await cutscene._end("checks", true)
+	game.state = original_cutscene_state
 	world.queue_free()
 	await process_frame
 	await process_frame
