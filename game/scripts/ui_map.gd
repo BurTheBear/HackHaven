@@ -177,15 +177,15 @@ func _draw() -> void:
 
 ## Set the scale from all recorded points so the explored route fits on screen.
 func _map_scale(player_pos: Vector2) -> float:
-	var pts: Array[Vector2] = _points.duplicate()
-	for pg in _pings:
-		var pv: Vector2 = pg["pos"]
-		pts.append(pv)
 	var half_x := MARGIN_M
 	var half_y := MARGIN_M
-	for v in pts:
+	for v in _points:
 		half_x = maxf(half_x, absf(v.x - player_pos.x) + MARGIN_M)
 		half_y = maxf(half_y, absf(v.y - player_pos.y) + MARGIN_M)
+	for pg in _pings:
+		var pv: Vector2 = pg["pos"]
+		half_x = maxf(half_x, absf(pv.x - player_pos.x) + MARGIN_M)
+		half_y = maxf(half_y, absf(pv.y - player_pos.y) + MARGIN_M)
 	var scale_x := size.x * 0.42 / half_x
 	var scale_y := size.y * 0.40 / half_y
 	var result := minf(scale_x, scale_y)
