@@ -356,7 +356,7 @@ func _set_loop(res: AudioStream) -> void:
 		(res as AudioStreamMP3).loop = true
 	elif res is AudioStreamWAV:
 		var w := res as AudioStreamWAV
-		var frames := int(w.get_length() * float(w.mix_rate))
+		var frames := roundi(w.get_length() * float(w.mix_rate))
 		if frames > 0:
 			w.loop_mode = AudioStreamWAV.LOOP_FORWARD
 			w.loop_begin = 0
