@@ -30,6 +30,17 @@ func run() -> void:
 		check(original.loop == original_loop, "Fallback does not change imported loop flags")
 		check(is_equal_approx(fallback.get_length(), original.get_length()), "Fallback preserves recording duration")
 		check(fallback.resource_path.is_empty(), "Fallback wrapper has no imported resource path")
+	var first_step: AudioStream = bank._load_library_file("step.wav", "step")
+	check(bank._load_file("step") == first_step, "First available mapped recording keeps priority")
+	bank._file_cache["res://audio/freesound/step.wav"] = null
+	var alternate_step: AudioStream = bank._load_library_file("step_alt1.wav", "step")
+	check(alternate_step != null, "Alternate step fixture loads")
+	check(bank._load_file("step") == alternate_step, "Missing first variant uses the next mapped recording")
+	bank._file_cache["res://audio/freesound/step_alt1.wav"] = null
+	var last_step: AudioStream = bank._load_library_file("step_alt2.wav", "step")
+	check(bank._load_file("step") == last_step, "Missing earlier variants use the last mapped recording")
+	bank._file_cache["res://audio/freesound/step_alt2.wav"] = null
+	check(bank._load_file("step") is AudioStreamOggVorbis, "Missing all variants still uses the standalone fallback")
 	bank.free()
 	print("AUDIO_CHECKS: ", checks, " checks, ", failures.size(), " failures")
 	quit(0 if failures.is_empty() else 1)

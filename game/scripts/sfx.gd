@@ -331,9 +331,8 @@ func _load_library_file(file: String, sound: String) -> AudioStream:
 
 func _load_file(sound: String) -> AudioStream:
 	var files: Array = NAME_FILES.get(sound, [])
-	if not files.is_empty():
-		var first_file: String = files[0]
-		var lib := _load_library_file(first_file, sound)
+	for file in files:
+		var lib := _load_library_file(str(file), sound)
 		if lib != null:
 			return lib
 	for ext in EXTENSIONS:
