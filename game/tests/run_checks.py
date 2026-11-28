@@ -2,6 +2,7 @@
 Usage: python3 game/tests/run_checks.py /path/to/godot
 Windows/Linux data roots are temporary; other platforms use a unique project name.
 Project configuration retains Godot's UTF-8 encoding regardless of system locale.
+Runs gameplay, scene, jumpscare, dialogue, and audio regression checks.
 Runner unit checks: python3 -m unittest discover -s game/tests -p test_run_checks.py
 """
 from pathlib import Path
@@ -26,5 +27,5 @@ with tempfile.TemporaryDirectory(prefix='echo-checks-') as directory:
     environment['APPDATA'] = str(Path(directory) / 'userdata')
     environment['XDG_DATA_HOME'] = environment['APPDATA']
     subprocess.run([godot, '--headless', '--editor', '--path', str(project), '--import'], check=True, env=environment)
-    for script in ('gameplay_checks.gd', 'scene_smoke.gd', 'jumpscare_checks.gd', 'dialogue_checks.gd'):
+    for script in ('gameplay_checks.gd', 'scene_smoke.gd', 'jumpscare_checks.gd', 'dialogue_checks.gd', 'audio_checks.gd'):
         subprocess.run([godot, '--headless', '--path', str(project), '--script', 'res://tests/' + script], check=True, env=environment)
