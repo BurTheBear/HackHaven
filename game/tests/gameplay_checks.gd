@@ -17,6 +17,15 @@ func check(condition: bool, label: String) -> void:
 		failures.append(label)
 		push_error(label)
 
+func _write_record_fixture(data: PackedByteArray) -> bool:
+	var file := FileAccess.open(game.SAVE_PATH, FileAccess.WRITE)
+	if file == null:
+		push_error("Cannot write record fixture: %s" % error_string(FileAccess.get_open_error()))
+		return false
+	file.store_buffer(data)
+	file.close()
+	return true
+
 func run() -> void:
 	game = root.get_node("Game")
 	settings = root.get_node("Settings")
@@ -487,6 +496,30 @@ func run() -> void:
 	await create_timer(1.1).timeout
 	check(dying_listener.global_position == death_position, "Catch events after death cannot schedule corpse relocation")
 	game.checkpoint_position = original_death_checkpoint
+	var original_record_data := FileAccess.get_file_as_bytes(game.SAVE_PATH)
+	var original_rank_level: int = game.level_index
+	var original_rank_challenge: String = game.challenge
+	var malformed_records := "[broken\n".to_utf8_buffer()
+	check(_write_record_fixture(malformed_records), "Unreadable rank fixture saves")
+	check(game.record_rank("GHOST") == "", "Unreadable rank records cannot claim a newly persisted best")
+	check(FileAccess.get_file_as_bytes(game.SAVE_PATH) == malformed_records, "Rank recording does not overwrite unreadable record data")
+	check(_write_record_fixture(original_record_data), "Original rank fixture restores")
+	game.level_index = 1
+	game.challenge = "no_ping"
+	var improved_rank: String = game.record_rank("GHOST")
+	var updated_records := ConfigFile.new()
+	check(improved_rank == "GHOST" and updated_records.load(game.SAVE_PATH) == OK and updated_records.get_value("ranks", "L1_no_ping", "") == "GHOST" and updated_records.get_value("ranks", "L0_none", "") == "GHOST" and updated_records.get_value("run", "best_time", -1.0) == 42.0, "Successful rank improvements retain other ranks and best time")
+	var before_worse_rank := FileAccess.get_file_as_bytes(game.SAVE_PATH)
+	check(game.record_rank("LOUD") == "GHOST" and FileAccess.get_file_as_bytes(game.SAVE_PATH) == before_worse_rank, "Worse ranks leave the saved best unchanged")
+	check(DirAccess.remove_absolute(game.SAVE_PATH) == OK and DirAccess.make_dir_absolute(game.SAVE_PATH) == OK, "Blocked rank-path fixture prepares")
+	check(game.record_rank("GHOST") == "", "An inaccessible record path cannot claim a persisted rank")
+	check(DirAccess.remove_absolute(game.SAVE_PATH) == OK, "Blocked rank-path fixture clears")
+	var first_rank: String = game.record_rank("GHOST")
+	var first_records := ConfigFile.new()
+	check(first_rank == "GHOST" and first_records.load(game.SAVE_PATH) == OK and first_records.get_value("ranks", "L1_no_ping", "") == "GHOST", "Missing record files still allow the first rank to be saved")
+	check(_write_record_fixture(original_record_data), "Record fixtures restore their original data")
+	game.level_index = original_rank_level
+	game.challenge = original_rank_challenge
 	world.queue_free()
 	await process_frame
 	await process_frame
