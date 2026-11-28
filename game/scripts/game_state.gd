@@ -63,6 +63,8 @@ var logs_found: Array[int] = []
 var crystals_found := 0
 ## Level-scoped scene paths identify crystals, including ones sharing an upgrade kind.
 var collected_crystals := {}
+## Saved pile identities match stones already included in checkpoint inventory.
+var collected_piles := {}
 var player_max_health := 20
 var player_health := 20
 var has_dagger := false
@@ -193,6 +195,7 @@ func reset(spawn: Vector3) -> void:
 	logs_found.clear()
 	crystals_found = 0
 	collected_crystals = {}
+	collected_piles = {}
 	upgrades.clear()
 	log_texts = {}
 	journal_found.clear()
@@ -426,6 +429,7 @@ func save_checkpoint() -> void:
 	cfg.set_value("save", "log_texts", log_texts)
 	cfg.set_value("save", "crystals_found", crystals_found)
 	cfg.set_value("save", "collected_crystals", collected_crystals)
+	cfg.set_value("save", "collected_piles", collected_piles)
 	cfg.set_value("save", "journal_found", Array(journal_found))
 	cfg.set_value("save", "journal_texts", journal_texts)
 	cfg.set_value("save", "stats", stats)
@@ -466,6 +470,7 @@ func load_save() -> bool:
 	log_texts = _read_dictionary(cfg, "log_texts")
 	crystals_found = int(cfg.get_value("save", "crystals_found", 0))
 	collected_crystals = _read_dictionary(cfg, "collected_crystals")
+	collected_piles = _read_dictionary(cfg, "collected_piles")
 	journal_found.clear()
 	for value in _read_array(cfg, "journal_found"):
 		journal_found.append(int(value))

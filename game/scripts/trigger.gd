@@ -60,7 +60,7 @@ func _ready() -> void:
 	Game.player_caught.connect(_restore_checkpoint_piles)
 	Game.checkpoint_restored.connect(_restore_checkpoint_piles)
 	# Main resets the run after scene instancing; restore identities only after loading.
-	Game.checkpoint_loaded.connect(_sync_checkpoint_crystal)
+	Game.checkpoint_loaded.connect(_sync_checkpoint_pickups)
 	Game.state_changed.connect(_on_state_changed)
 	if kind == Kind.CHECKPOINT and not is_in_group("checkpoint"):
 		add_to_group("checkpoint")
@@ -176,7 +176,9 @@ func _can_use_now() -> bool:
 		return false
 	if _used:
 		return false
-	if kind == Kind.CRYSTAL and Game.collected_crystals.has(_crystal_id()):
+	if kind == Kind.CRYSTAL and Game.collected_crystals.has(_pickup_id()):
+		return false
+	if kind == Kind.PEBBLES and Game.collected_piles.has(_pickup_id()):
 		return false
 	# Leave a pile for later if the player can't carry more pebbles.
 	if kind == Kind.PEBBLES and Game.pebbles >= Game.max_pebbles:
@@ -198,13 +200,14 @@ func _use_checkpoint() -> void:
 
 
 func _use_pebbles() -> void:
+	Game.collected_piles[_pickup_id()] = true
 	_picked_since_checkpoint = true
 	Game.add_pebbles(pebble_amount)
 	hide()
 
 
 func _use_crystal() -> void:
-	Game.collected_crystals[_crystal_id()] = true
+	Game.collected_crystals[_pickup_id()] = true
 	Game.crystals_found += 1
 	Game.add_stat("crystals")
 	var upgrade_text: String = Game.apply_upgrade(upgrade)
@@ -212,15 +215,19 @@ func _use_crystal() -> void:
 	hide()
 
 
-## Keep crystal scene paths stable so existing checkpoints retain their pickup identities.
-func _crystal_id() -> String:
+## Keep pickup scene paths stable so existing checkpoints retain their identities.
+func _pickup_id() -> String:
 	return "%d:%s" % [Game.level_index, get_path()]
 
 
-func _sync_checkpoint_crystal() -> void:
-	if kind != Kind.CRYSTAL:
+func _sync_checkpoint_pickups() -> void:
+	if kind == Kind.CRYSTAL:
+		_used = Game.collected_crystals.has(_pickup_id())
+	elif kind == Kind.PEBBLES:
+		_used = Game.collected_piles.has(_pickup_id())
+		_picked_since_checkpoint = false
+	else:
 		return
-	_used = Game.collected_crystals.has(_crystal_id())
 	visible = not _used
 
 
@@ -266,6 +273,7 @@ func _on_checkpoint_reached() -> void:
 ## Restore piles picked up since the checkpoint so restoring the saved pebble count doesn't lose them.
 func _restore_checkpoint_piles() -> void:
 	if kind == Kind.PEBBLES and _used and _picked_since_checkpoint:
+		Game.collected_piles.erase(_pickup_id())
 		_used = false
 		_picked_since_checkpoint = false
 		show()
