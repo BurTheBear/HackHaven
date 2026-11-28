@@ -517,6 +517,33 @@ func run() -> void:
 	var first_rank: String = game.record_rank("GHOST")
 	var first_records := ConfigFile.new()
 	check(first_rank == "GHOST" and first_records.load(game.SAVE_PATH) == OK and first_records.get_value("ranks", "L1_no_ping", "") == "GHOST", "Missing record files still allow the first rank to be saved")
+	var original_best_time: float = game.best_time
+	var original_new_best: bool = game.new_best
+	var original_win_time: float = game.run_time
+	var original_win_state: int = game.state
+	check(_write_record_fixture(malformed_records), "Unreadable best-time fixture saves")
+	game.best_time = 60.0
+	game.run_time = 30.0
+	game.new_best = false
+	game.start()
+	game.win()
+	check(game.best_time == 60.0 and not game.new_best and game.state == game.State.WON, "Unreadable records cannot claim a saved best time but still complete the win")
+	check(FileAccess.get_file_as_bytes(game.SAVE_PATH) == malformed_records, "Failed best-time recording preserves unreadable file data")
+	check(DirAccess.remove_absolute(game.SAVE_PATH) == OK and DirAccess.make_dir_absolute(game.SAVE_PATH) == OK, "Blocked best-time path fixture prepares")
+	game.best_time = -1.0
+	game.new_best = false
+	game.start()
+	game.win()
+	check(game.best_time == -1.0 and not game.new_best and game.state == game.State.WON, "Inaccessible records cannot claim a first saved best time but still complete the win")
+	check(DirAccess.remove_absolute(game.SAVE_PATH) == OK, "Blocked best-time path fixture clears")
+	game.start()
+	game.win()
+	var first_time_records := ConfigFile.new()
+	check(first_time_records.load(game.SAVE_PATH) == OK and first_time_records.get_value("run", "best_time", -1.0) == 30.0 and game.best_time == 30.0 and game.new_best, "First best time is announced only when its record is saved")
+	game.best_time = original_best_time
+	game.new_best = original_new_best
+	game.run_time = original_win_time
+	game.state = original_win_state
 	check(_write_record_fixture(original_record_data), "Record fixtures restore their original data")
 	game.level_index = original_rank_level
 	game.challenge = original_rank_challenge
