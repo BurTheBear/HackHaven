@@ -520,6 +520,32 @@ func run() -> void:
 	check(_write_record_fixture(original_record_data), "Record fixtures restore their original data")
 	game.level_index = original_rank_level
 	game.challenge = original_rank_challenge
+	var original_flash_damage: bool = settings.damage_enabled
+	settings.damage_enabled = true
+	settings.apply()
+	var flash_listener = load("res://scenes/listener.tscn").instantiate()
+	flash_listener.position = Vector3(30, 0, 30)
+	world.add_child(flash_listener)
+	flash_listener.set_process(false)
+	flash_listener.set_physics_process(false)
+	flash_listener.take_damage(flash_listener.max_health)
+	flash_listener._process(0.0)
+	var initial_flash: Color = flash_listener._material.get_shader_parameter("echo_color")
+	check(initial_flash.is_equal_approx(Color(1.6, 1.6, 1.6)), "Lethal hits retain their initial visual hit flash")
+	flash_listener._process(0.1)
+	var fading_flash: Color = flash_listener._material.get_shader_parameter("echo_color")
+	var expected_flash: Color = (flash_listener.RED * 0.6).lerp(Color(1.6, 1.6, 1.6), 0.6)
+	check(fading_flash.is_equal_approx(expected_flash), "Dead Listener hit flashes fade at the existing rate without physics updates")
+	flash_listener._process(0.2)
+	var settled_flash: Color = flash_listener._material.get_shader_parameter("echo_color")
+	check(settled_flash.is_equal_approx(flash_listener.RED * 0.6), "Dead Listener hit flashes clear instead of staying permanently bright")
+	living_listener.global_position = Vector3(30, 0, 35)
+	living_listener.take_damage(1)
+	living_listener._physics_process(0.1)
+	living_listener._process(0.1)
+	check(is_equal_approx(living_listener._flash, 0.6), "Living Listener flashes decay once per frame, not once per callback")
+	settings.damage_enabled = original_flash_damage
+	settings.apply()
 	world.queue_free()
 	await process_frame
 	await process_frame
