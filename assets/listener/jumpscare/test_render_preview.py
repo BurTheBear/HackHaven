@@ -13,7 +13,8 @@ class RenderPreviewTests(unittest.TestCase):
     def run_preview(self, existing_frames, strip_types=('SOUND',), has_editor=True):
         strips = MagicMock()
         strips.__iter__.return_value = iter(
-            SimpleNamespace(type=kind) for kind in strip_types)
+            SimpleNamespace(type=kind, channel=index + 1)
+            for index, kind in enumerate(strip_types))
         editor = SimpleNamespace(strips=strips)
         scene = SimpleNamespace(
             sequence_editor=editor if has_editor else None,
@@ -57,7 +58,9 @@ class RenderPreviewTests(unittest.TestCase):
 
     def test_visual_strip_does_not_suppress_preview_audio(self):
         scene, _render = self.run_preview(set(range(1, 80)), strip_types=('IMAGE',))
-        scene.sequence_editor.strips.new_sound.assert_called_once()
+        scene.sequence_editor.strips.new_sound.assert_called_once_with(
+            'CC0 jumpscare mix', str(PREVIEW.parent) + '/Jumpscare_Audio.wav',
+            channel=2, frame_start=1)
 
     def test_existing_audio_is_not_duplicated(self):
         scene, _render = self.run_preview(set(range(1, 80)))
