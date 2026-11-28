@@ -686,6 +686,7 @@ func _draw_arc() -> void:
 	var dt := 1.0 / float(Engine.physics_ticks_per_second)
 	var damp := clampf(1.0 - dt * _pebble_damp, 0.0, 1.0)
 	var space := get_world_3d().direct_space_state
+	var query := PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ZERO, 1)
 	var shown := 0
 	for i in ARC_DOTS:
 		var prev := p
@@ -695,7 +696,9 @@ func _draw_arc() -> void:
 			p += v * dt
 		var dot := _arc_dots[i]
 		shown = i + 1
-		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(prev, p, 1))
+		query.from = prev
+		query.to = p
+		var hit := space.intersect_ray(query)
 		if not hit.is_empty():
 			var hit_pos: Vector3 = hit["position"]
 			dot.position = hit_pos
