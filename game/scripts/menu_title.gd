@@ -26,8 +26,6 @@ var _quit: Button
 var _best: Label
 var _ring_age := 99.0
 var _ping_timer := 1.2
-## Hover ripples track their screen position and age independently of the cave echo.
-var _hover_rings: Array = []
 var _ghost_timer := 12.0
 var _ghost_t := -1.0
 var _ghost_y := 0.6
@@ -251,13 +249,6 @@ func _on_item_focus(b: Button) -> void:
 	if not visible:
 		return
 	Sfx.play("ui_hover", -10.0)
-	var item_center: Vector2 = _local_center(b)
-	var font: Font = b.get_theme_font("font")
-	var font_size: int = b.get_theme_font_size("font_size")
-	var text_size: Vector2 = font.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
-	var text_width: float = text_size.x
-	#var ring_pos: Vector2 = item_center - Vector2(text_width * 0.5 + 26.0, 0.0)
-	#_hover_rings.append({"pos": ring_pos, "age": 0.0})
 
 
 func _local_center(control: Control) -> Vector2:
@@ -286,20 +277,9 @@ func _process(delta: float) -> void:
 		_ping_timer = PING_EVERY
 		_ping()
 	_ring_age += delta
-	_update_hover_rings(delta)
 	_update_brightness()
 	_update_ghost(delta)
 	_fx.queue_redraw()
-
-
-func _update_hover_rings(delta: float) -> void:
-	var still_alive: Array = []
-	for ring in _hover_rings:
-		var age: float = float(ring["age"]) + delta
-		ring["age"] = age
-		if age < 0.6:
-			still_alive.append(ring)
-	_hover_rings = still_alive
 
 
 func _update_brightness() -> void:
@@ -356,13 +336,6 @@ func _draw_fx() -> void:
 		var line_color := Color(0.8, 1.0, 1.0, 0.35 * alpha)
 		_fx.draw_arc(center, radius, 0.0, TAU, 96, glow_color, 18.0, true)
 		_fx.draw_arc(center, radius, 0.0, TAU, 96, line_color, 1.5, true)
-	for ring in _hover_rings:
-		var age: float = ring["age"]
-		var t: float = age / 0.6
-		var ring_pos: Vector2 = ring["pos"]
-		var ring_radius: float = 4.0 + t * 18.0
-		var ring_color := Color(1.0, 1.0, 1.0, 0.7 * (1.0 - t))
-		_fx.draw_arc(ring_pos, ring_radius, 0.0, TAU, 32, ring_color, 1.5, true)
 	if _ghost_t >= 0.0:
 		_draw_listener(center)
 
