@@ -99,6 +99,12 @@ func load_settings() -> void:
 	for key in KEYS:
 		var current_value: Variant = get(key)
 		var saved_value: Variant = cfg.get_value("settings", key, current_value)
+		var valid := typeof(saved_value) == typeof(current_value)
+		if current_value is float:
+			valid = (saved_value is float or saved_value is int) and is_finite(float(saved_value))
+		if not valid:
+			push_warning("Settings: ignoring invalid saved value for '%s'." % key)
+			continue
 		set(key, saved_value)
 	# Migrate older saves that store reduce_shake but not camera_shake.
 	if not cfg.has_section_key("settings", "camera_shake") and reduce_shake:
