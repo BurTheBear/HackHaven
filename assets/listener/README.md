@@ -11,6 +11,10 @@ the scripts; the repository does not pin an exact Blender version.
 each script's location, so changing the shell's current directory does not
 redirect output. The scripts overwrite the adjacent blend, GLB, texture and
 preview files. `build_listener.py` also clears the active Blender scene.
+Blender may keep numbered backups such as `Listener.blend1` when those source
+files are saved, depending on its save-version preferences. Git ignores these
+local backups, not the authoritative `.blend` files; do not substitute a backup
+for a reviewed source/export update.
 
 From the repository root, with Blender available on `PATH`:
 
