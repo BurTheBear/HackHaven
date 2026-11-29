@@ -23,7 +23,24 @@ You're a cave explorer who fell through a sinkhole into an old mine called the H
 
 
 
-Move with WASD or the arrow keys and look with the mouse. Left click pings, right click throws a pebble, Space jumps, Shift runs and C sneaks. V holds your breath, Q is a quieter ping, E is interact and R attacks. M or Tab opens the map and Esc pauses. Controllers work too.
+Default controls (game/project.godot):
+
+Move with WASD or the arrow keys and look with the mouse. Left click pings,
+right click or G throws a pebble, Space jumps, Shift runs and C sneaks.
+V holds your breath, Q is a quieter ping, E is interact and R or middle click
+attacks. M or Tab opens the map and Esc or P pauses.
+
+Controller labels use the game's Xbox-style names: left stick moves and right
+stick looks; RT pings, LT throws, A jumps, X whispers and B interacts. L3 runs,
+LB sneaks, RB holds breath and R3 strikes. View opens the map; Menu/Start
+pauses. Controller labels can differ on other hardware.
+
+Settings offers hold/toggle options for sneak and run. Its binding rows accept
+keyboard keys and mouse buttons, replacing the primary keyboard/mouse binding
+while preserving alternatives and controller events. Escape or controller
+Menu/Start cancels a pending rebind without changing it. Hold breath is not
+one of the rebinding rows. "Reset keys to default" reloads the project defaults;
+saved custom keys and settings are separate from checkpoint progress.
 
 
 
