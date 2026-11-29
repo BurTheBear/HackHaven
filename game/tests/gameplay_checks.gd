@@ -476,6 +476,21 @@ func run() -> void:
 		InputMap.action_add_event("ping", event)
 	key_style._keys_loaded = original_keys_loaded
 	check(DirAccess.remove_absolute(key_style.KEYS_PATH) == OK, "Key fixture is removed")
+	check(DirAccess.make_dir_absolute(key_style.KEYS_PATH) == OK, "Blocked key save-path fixture prepares")
+	var rebound_key := InputEventKey.new()
+	rebound_key.physical_keycode = KEY_P
+	key_style.rebind("ping", rebound_key)
+	var key_persistence: Variant = key_style
+	var failed_key_save: Variant = key_persistence.save_keys()
+	check(failed_key_save == false and InputMap.action_has_event("ping", rebound_key), "Failed key persistence reports failure but keeps the live rebinding")
+	check(DirAccess.remove_absolute(key_style.KEYS_PATH) == OK, "Blocked key save-path fixture clears")
+	var recovered_key_save: Variant = key_persistence.save_keys()
+	var saved_keys := ConfigFile.new()
+	check(recovered_key_save == true and saved_keys.load(key_style.KEYS_PATH) == OK and saved_keys.get_value("keys", "ping", []) == [{"type": "key", "code": KEY_P}], "Key persistence retries successfully and records the actual keyboard binding without controller events")
+	InputMap.action_erase_events("ping")
+	for event in original_bindings:
+		InputMap.action_add_event("ping", event)
+	check(DirAccess.remove_absolute(key_style.KEYS_PATH) == OK, "Recovered key fixture clears")
 	var original_particles: bool = settings.particles
 	settings.particles = false
 	settings.apply()
