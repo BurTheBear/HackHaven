@@ -1,5 +1,5 @@
 extends Node
-## Call Settings.save() after changing an option so it reaches disk and is applied immediately.
+## Call Settings.save() after changing an option; it applies immediately and reports disk failures.
 
 signal changed
 
@@ -111,12 +111,15 @@ func load_settings() -> void:
 		camera_shake = 0.3
 
 
-func save() -> void:
+func save() -> bool:
 	var cfg := ConfigFile.new()
 	for key in KEYS:
 		cfg.set_value("settings", key, get(key))
-	cfg.save(PATH)
+	var save_error := cfg.save(PATH)
+	if save_error != OK:
+		push_error("Settings: could not save options (%s)." % error_string(save_error))
 	apply()
+	return save_error == OK
 
 
 ## Keep the warning acknowledgment when resetting options.
