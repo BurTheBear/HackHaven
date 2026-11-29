@@ -3,6 +3,11 @@ dist
 .DS_Store
 .env
 
+# Python test and asset-tool bytecode
+__pycache__/
+*.pyc
+*.pyo
+
 # Godot 4: local import cache and export builds
 .godot/
 game/build/
