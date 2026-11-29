@@ -65,3 +65,32 @@ successful or failed run by themselves.
 
 Before changing checkpoint fields or level pickup paths, read the
 [save compatibility notes](game/SAVE_FORMAT.md).
+
+## Web export
+
+Install the export templates matching your Godot editor version. The checked-in
+`Web` preset uses the custom `game/web/shell.html` and exports to the repository's
+`build/web/index.html` by default. Generated exports are ignored by Git.
+
+From the repository root, using the `$godot` executable defined above:
+
+```powershell
+New-Item -ItemType Directory -Force .\build\web | Out-Null
+& $godot --headless --path .\game --export-release Web
+```
+
+To keep output elsewhere, create that output directory first and pass an
+absolute HTML filename after `Web`, for example `D:\Temp\ECHO-Web\index.html`.
+Keep all generated files together, not just `index.html`.
+
+Serve the export over HTTP instead of opening it as a `file://` page:
+
+```powershell
+python -m http.server 8000 --bind 127.0.0.1 --directory .\build\web
+```
+
+Open `http://127.0.0.1:8000/` and click into the game to let the browser capture
+the pointer. Stop the local server with Ctrl+C when finished. This preset
+disables Web threading; changing that option may require corresponding hosting
+configuration. Do not assume a local preview reproduces every deployment's
+browser or server behavior.

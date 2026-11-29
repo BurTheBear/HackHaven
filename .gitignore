@@ -10,6 +10,7 @@ __pycache__/
 
 # Godot 4: local import cache and export builds
 .godot/
+/build/
 game/build/
 game/export/
 *.tmp
