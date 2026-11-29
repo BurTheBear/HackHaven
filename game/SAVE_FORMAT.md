@@ -65,6 +65,9 @@ Settings loading rejects incompatible property types and non-finite float
 values, while continuing to load valid fields. Integer values are accepted
 for float options. Legacy `reduce_shake` is migrated when `camera_shake` is
 absent. Keyboard/mouse rebinding preserves controller bindings.
+Binding code/button fields must be integers; malformed fields are skipped with
+a warning. An entirely unusable nonempty binding list retains working bindings,
+while an explicit empty list clears keyboard/mouse bindings.
 
 Checkpoint, settings and key-binding saves return a success Boolean and log filesystem
 failures. A failed checkpoint write still retains the in-memory respawn;
