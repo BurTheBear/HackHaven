@@ -318,7 +318,8 @@ rig['asset']='THE HOLLOW CHOIR / Listener';rig['forward']='Blender -Y; glTF +Z';
 creature['notes']='Original procedural creature. No source mesh or textures from Sketchfab. Presentation collection excluded from GLB.'
 triangles=sum(len(p.vertices)-2 for p in creature.data.polygons)
 meta={'vertices':len(creature.data.vertices),'triangles':triangles,'bones':len(rig.data.bones),'materials':len(creature.data.materials),'animations':clips,'height_m':max(v.co.z for v in creature.data.vertices)-min(v.co.z for v in creature.data.vertices)}
-open(OUT+'/asset_manifest.json','w').write(json.dumps(meta,indent=2))
+with open(OUT+'/asset_manifest.json','w',encoding='utf-8') as manifest:
+ manifest.write(json.dumps(meta,indent=2))
 bpy.ops.wm.save_as_mainfile(filepath=OUT+'/Listener.blend')
 scene.render.filepath=OUT+'/Listener_Beauty.png';bpy.ops.render.render(write_still=True)
 scene.cycles.samples=24;scene.render.resolution_x=950;scene.render.resolution_y=1200
