@@ -144,6 +144,20 @@ func run() -> void:
 	check(is_equal_approx(settings.fov, 90.0) and settings.fps_limit == 1 and settings.damage_enabled and is_equal_approx(settings.camera_shake, 0.3), "Integer-valued float settings, typed options and legacy shake migration still load")
 	settings.reset_to_defaults()
 	check(DirAccess.remove_absolute(settings.PATH) == OK, "Settings fixtures clear before normal gameplay checks")
+	check(DirAccess.make_dir_absolute(settings.PATH) == OK, "Blocked settings save-path fixture prepares")
+	var settings_applied := [0]
+	var count_settings_applied := func(): settings_applied[0] += 1
+	settings.changed.connect(count_settings_applied)
+	settings.fps_limit = 1
+	var failed_settings_save: Variant = settings.save()
+	check(failed_settings_save == false and settings_applied[0] == 1 and Engine.max_fps == 60, "Failed settings persistence reports failure but still applies the user's live option")
+	check(DirAccess.remove_absolute(settings.PATH) == OK, "Blocked settings save-path fixture clears")
+	var recovered_settings_save: Variant = settings.save()
+	var saved_settings := ConfigFile.new()
+	check(recovered_settings_save == true and saved_settings.load(settings.PATH) == OK and saved_settings.get_value("settings", "fps_limit", -1) == 1 and settings_applied[0] == 2, "Settings persistence retries successfully and saves the actual chosen value after path recovery")
+	settings.changed.disconnect(count_settings_applied)
+	settings.reset_to_defaults()
+	check(DirAccess.remove_absolute(settings.PATH) == OK, "Recovered settings fixture clears")
 	game.reset(Vector3.ZERO)
 	game.start()
 	var world := Node3D.new()
