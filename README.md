@@ -65,6 +65,8 @@ successful or failed run by themselves.
 
 Before changing checkpoint fields or level pickup paths, read the
 [save compatibility notes](game/SAVE_FORMAT.md).
+For scene/autoload responsibilities and reload boundaries, read the
+[runtime ownership guide](game/ARCHITECTURE.md).
 For choosing a suite and adding regression fixtures, see the
 [test-maintenance guide](game/tests/README.md).
 For procedural creature regeneration, see the
