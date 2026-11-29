@@ -465,12 +465,20 @@ func run() -> void:
 		if key_style._is_pad(event):
 			pad_bindings.append(event)
 	var keys := ConfigFile.new()
-	keys.set_value("keys", "ping", [42, {"type": "unknown"}, {"type": "key", "code": 0}, {"type": "mouse", "button": 0}])
+	keys.set_value("keys", "ping", [
+		42, {"type": "unknown"},
+		{"type": "key", "code": 0}, {"type": "mouse", "button": 0},
+		{"type": "key", "code": {}}, {"type": "mouse", "button": []},
+		{"type": "key", "code": "P"}, {"type": "mouse", "button": true},
+	])
 	check(keys.save(key_style.KEYS_PATH) == OK, "Malformed key fixture saves")
 	key_style._keys_loaded = false
 	key_style.load_keys()
 	check(InputMap.action_get_events("ping") == original_bindings, "Malformed saved bindings preserve working controls")
-	keys.set_value("keys", "ping", [{"type": "unknown"}, {"type": "key", "code": KEY_P}, {"type": "mouse", "button": MOUSE_BUTTON_RIGHT}])
+	keys.set_value("keys", "ping", [
+		{"type": "key", "code": []}, {"type": "key", "code": KEY_P},
+		{"type": "mouse", "button": {}}, {"type": "mouse", "button": MOUSE_BUTTON_RIGHT},
+	])
 	check(keys.save(key_style.KEYS_PATH) == OK, "Mixed key fixture saves")
 	key_style._keys_loaded = false
 	key_style.load_keys()

@@ -242,14 +242,20 @@ static func _encode(ev: InputEvent) -> Dictionary:
 static func _decode(d: Dictionary) -> InputEvent:
 	match str(d.get("type", "")):
 		"key":
+			var saved_code: Variant = d.get("code", 0)
+			if not (saved_code is int):
+				return null
 			var k := InputEventKey.new()
-			k.physical_keycode = int(d.get("code", 0)) as Key
+			k.physical_keycode = int(saved_code) as Key
 			if k.physical_keycode == 0:
 				return null
 			return k
 		"mouse":
+			var saved_button: Variant = d.get("button", 1)
+			if not (saved_button is int):
+				return null
 			var m := InputEventMouseButton.new()
-			m.button_index = int(d.get("button", 1)) as MouseButton
+			m.button_index = int(saved_button) as MouseButton
 			if m.button_index == 0:
 				return null
 			return m
