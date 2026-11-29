@@ -130,12 +130,8 @@ static func link_focus(controls: Array) -> void:
 			list.append(control)
 	var count: int = list.size()
 	for i in range(count):
-		var prev_index: int = i - 1
-		if prev_index < 0:
-			prev_index = count - 1
-		var next_index: int = i + 1
-		if next_index >= count:
-			next_index = 0
+		var prev_index: int = wrapi(i - 1, 0, count)
+		var next_index: int = wrapi(i + 1, 0, count)
 		var current: Control = list[i]
 		var prev: Control = list[prev_index]
 		var next: Control = list[next_index]

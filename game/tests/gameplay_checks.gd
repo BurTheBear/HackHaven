@@ -441,6 +441,23 @@ func run() -> void:
 	check(checkpoint.save(game.RUN_SAVE_PATH) == OK and game.has_save() and game.load_save() and game.level_index == 0, "Legacy checkpoints without a level retain level one")
 	game.level_index = previous_level
 	var key_style := preload("res://scripts/ui_style.gd")
+	var focus_host := Control.new()
+	root.add_child(focus_host)
+	var focus_buttons: Array[Button] = []
+	for button_name in ["First", "Hidden", "Middle", "Last"]:
+		var focus_button := Button.new()
+		focus_button.name = button_name
+		focus_host.add_child(focus_button)
+		focus_buttons.append(focus_button)
+	focus_buttons[1].hide()
+	key_style.link_focus([focus_buttons[0], null, focus_buttons[1], focus_buttons[2], focus_buttons[3]])
+	check(focus_buttons[0].get_node(focus_buttons[0].focus_neighbor_top) == focus_buttons[3] and focus_buttons[0].get_node(focus_buttons[0].focus_previous) == focus_buttons[3], "Upward and previous focus wrap from first to last visible control")
+	check(focus_buttons[3].get_node(focus_buttons[3].focus_neighbor_bottom) == focus_buttons[0] and focus_buttons[3].get_node(focus_buttons[3].focus_next) == focus_buttons[0], "Downward and next focus wrap from last to first visible control")
+	check(focus_buttons[2].get_node(focus_buttons[2].focus_neighbor_top) == focus_buttons[0] and focus_buttons[2].get_node(focus_buttons[2].focus_neighbor_bottom) == focus_buttons[3], "Interior focus skips hidden controls and non-control entries")
+	key_style.link_focus([focus_buttons[0]])
+	check(focus_buttons[0].get_node(focus_buttons[0].focus_neighbor_top) == focus_buttons[0] and focus_buttons[0].get_node(focus_buttons[0].focus_neighbor_bottom) == focus_buttons[0], "Single-control focus remains a closed navigation ring")
+	key_style.link_focus([])
+	focus_host.free()
 	var original_bindings: Array[InputEvent] = InputMap.action_get_events("ping")
 	var original_keys_loaded: bool = key_style._keys_loaded
 	var pad_bindings: Array[InputEvent] = []
