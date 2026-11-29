@@ -62,3 +62,6 @@ deliberately log ordinary `ERROR:` or warning diagnostics for unreadable
 records, blocked save paths and navigation timeout; check the suite's failure
 counts and runner result rather than treating those expected messages as a
 successful or failed run by themselves.
+
+Before changing checkpoint fields or level pickup paths, read the
+[save compatibility notes](game/SAVE_FORMAT.md).
