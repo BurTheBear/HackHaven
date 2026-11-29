@@ -65,6 +65,8 @@ successful or failed run by themselves.
 
 Before changing checkpoint fields or level pickup paths, read the
 [save compatibility notes](game/SAVE_FORMAT.md).
+For procedural creature regeneration, see the
+[Listener asset-tool workflow](assets/listener/README.md).
 
 ## Web export
 
