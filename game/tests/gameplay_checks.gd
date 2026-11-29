@@ -95,6 +95,32 @@ func run() -> void:
 	check(settings.damage_enabled, "Damage mode can be selected")
 	menu._on_option(0, "damage_enabled")
 	check(not settings.damage_enabled, "No Damage mode can be selected")
+	menu.open()
+	menu._select_tab(1, false)
+	var rebind_button: Button = menu._key_buttons["ping"]
+	var bindings_before_cancel: Array[InputEvent] = InputMap.action_get_events("ping")
+	var pad_cancel := InputEventJoypadButton.new()
+	pad_cancel.button_index = JOY_BUTTON_START
+	pad_cancel.pressed = true
+	check(pad_cancel.is_action_pressed("pause"), "Controller cancel fixture matches the configured menu back action")
+	menu._start_waiting("ping", rebind_button)
+	menu._input(pad_cancel)
+	check(menu._waiting_action == "ping", "Rebind activation debounce ignores the opening controller input")
+	menu._wait_start = Time.get_ticks_msec() - 200
+	pad_cancel.pressed = false
+	menu._input(pad_cancel)
+	check(menu._waiting_action == "ping", "Rebind cancellation ignores controller button releases")
+	pad_cancel.pressed = true
+	menu._input(pad_cancel)
+	check(menu.visible and menu._waiting_action == "" and rebind_button.has_focus() and rebind_button.text != "Press a key...", "Controller menu-back action cancels rebinding without closing settings and restores binding-button focus")
+	check(InputMap.action_get_events("ping") == bindings_before_cancel, "Controller rebind cancellation preserves every keyboard and controller binding")
+	menu._start_waiting("ping", rebind_button)
+	menu._wait_start = Time.get_ticks_msec() - 200
+	var keyboard_cancel := InputEventKey.new()
+	keyboard_cancel.physical_keycode = KEY_ESCAPE
+	keyboard_cancel.pressed = true
+	menu._input(keyboard_cancel)
+	check(menu._waiting_action == "" and menu.visible, "Keyboard Escape still cancels rebinding without closing settings")
 	menu.queue_free()
 	game.reset(Vector3.ZERO)
 	game.start()
