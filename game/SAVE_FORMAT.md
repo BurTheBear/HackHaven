@@ -66,10 +66,11 @@ values, while continuing to load valid fields. Integer values are accepted
 for float options. Legacy `reduce_shake` is migrated when `camera_shake` is
 absent. Keyboard/mouse rebinding preserves controller bindings.
 
-Checkpoint and settings saves return a success Boolean and log filesystem
+Checkpoint, settings and key-binding saves return a success Boolean and log filesystem
 failures. A failed checkpoint write still retains the in-memory respawn;
 reaching it shows a persistence-warning subtitle. Failed settings writes
-still apply the live options. Neither case guarantees persistence across
+still apply the live options, and failed key-binding writes retain the live
+input mapping. None of these cases guarantees persistence across
 restarting the game.
 
 Keep compatibility changes covered by the existing disposable

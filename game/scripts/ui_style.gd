@@ -295,7 +295,7 @@ static func load_keys() -> void:
 			InputMap.action_add_event(action, new_event)
 
 
-static func save_keys() -> void:
+static func save_keys() -> bool:
 	var cfg := ConfigFile.new()
 	for action in REBINDABLE:
 		if not InputMap.has_action(action):
@@ -308,7 +308,10 @@ static func save_keys() -> void:
 			if not data.is_empty():
 				list.append(data)
 		cfg.set_value("keys", action, list)
-	cfg.save(KEYS_PATH)
+	var save_error := cfg.save(KEYS_PATH)
+	if save_error != OK:
+		push_error("UiStyle: could not save key bindings (%s)." % error_string(save_error))
+	return save_error == OK
 
 
 static func rebind(action: String, ev: InputEvent) -> void:
