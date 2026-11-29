@@ -23,6 +23,8 @@ $godot = 'D:\Tools\Godot\Godot.exe' # Replace with your Godot executable.
 ```
 
 To launch the game directly, omit `--editor`.
+For the available options, comfort controls and distinct option/key resets,
+see the [settings reference](game/SETTINGS.md).
 
 ## Regression checks
 
