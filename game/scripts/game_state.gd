@@ -235,9 +235,7 @@ func use_pebble() -> bool:
 
 
 func add_pebbles(amount: int) -> void:
-	pebbles = pebbles + amount
-	if pebbles > max_pebbles:
-		pebbles = max_pebbles
+	pebbles = mini(pebbles + amount, max_pebbles)
 	pebbles_changed.emit(pebbles)
 
 
@@ -324,10 +322,7 @@ func damage_enabled() -> bool:
 
 
 func health_fraction() -> float:
-	var max_health: int = player_max_health
-	if max_health < 1:
-		max_health = 1
-	return float(player_health) / float(max_health)
+	return float(player_health) / float(maxi(player_max_health, 1))
 
 
 ## Hits do less damage at low health to give the player a chance to recover.
@@ -342,9 +337,7 @@ func listener_hit_damage() -> int:
 	var whole_damage: int = floori(damage)
 	if Settings.assist_mode:
 		whole_damage = int(whole_damage * 0.5)
-	if whole_damage < 1:
-		whole_damage = 1
-	return whole_damage
+	return maxi(whole_damage, 1)
 
 
 ## A critically hurt player deals 4 damage per stab instead of 5.
@@ -358,9 +351,7 @@ func dagger_damage() -> int:
 func damage_player(amount: int, from: Vector3 = Vector3.ZERO) -> void:
 	if not damage_enabled() or state != State.PLAYING or amount <= 0:
 		return
-	player_health = player_health - amount
-	if player_health < 0:
-		player_health = 0
+	player_health = maxi(player_health - amount, 0)
 	add_stat("damage_taken", amount)
 	player_damaged.emit(amount, from)
 	health_changed.emit(player_health, player_max_health)
