@@ -464,6 +464,10 @@ func _input(event: InputEvent) -> void:
 	# Ignore the input that opened the wait so it doesn't immediately become the new binding.
 	if Time.get_ticks_msec() - _wait_start < 180:
 		return
+	if event is InputEventJoypadButton and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("pause")):
+		get_viewport().set_input_as_handled()
+		_finish_waiting()
+		return
 	if event is InputEventKey:
 		var key: InputEventKey = event
 		if not key.pressed or key.echo:
